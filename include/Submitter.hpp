@@ -1,3 +1,6 @@
+#ifndef SUBMITTER_H
+#define SUBMITTER_H
+
 #include <cstddef>
 #include <qdmi.h>
 #include <queue>
@@ -41,3 +44,4 @@ class Submitter{
 
 };
 
+#endif

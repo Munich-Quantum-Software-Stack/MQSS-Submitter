@@ -1,3 +1,6 @@
+#ifndef QUANTUMTASK_H
+#define QUANTUMTASK_H
+
 #include <qdmi.h>
 #include <queue>
 #include <string>
@@ -36,3 +39,5 @@ struct QuantumTask
     string mChangeScheduler;
     ThreadSafeModule mThreadSafeModule;
 };
+
+#endif
