@@ -12,20 +12,21 @@ class Submitter{
     private: 
         QDMI_Device mDevice;
         double mTotalDuration = 0.;
-        std::deque<QuantumTask *> mTasks;
         void run();
         std::thread mRunnerThread;
 
 
     public:
-        Submitter(QDMI_Device mDevice){
-            mDevice = mDevice;
+
+        std::deque<QuantumTask *> mTasks;
+
+        Submitter(QDMI_Device device){
+            mDevice = device;
             mRunnerThread = std::thread(&Submitter::run, this);
-    
+            
         }
 
         ~Submitter() {
-        // Ensure the thread is joined when the object is destroyed
             if (mRunnerThread.joinable()) {
                 mRunnerThread.join();
             }
