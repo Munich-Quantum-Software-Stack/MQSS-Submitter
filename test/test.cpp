@@ -22,7 +22,9 @@ int main(){
 
     err = QDMI_session_init(info, &session);
 
-    std::vector<QDMI_Device> devices = FOMAC_available_devices(false);
+    //std::vector<QDMI_Device> devices = FOMAC_available_devices(false);
+    std::vector<My_QDMI_Device> devices = {My_QDMI_Device{"q5"}, My_QDMI_Device{"q20"}};
+
     std::vector<Submitter> submitter;
 
     Submitter mySubmitter(devices.front());
