@@ -10,7 +10,7 @@
 class Submitter{
 
     private: 
-        My_QDMI_Device mDevice;
+        QDMI_Device mDevice;
         double mTotalDuration = 0.;
         void run();
         std::thread mRunnerThread;
@@ -20,7 +20,7 @@ class Submitter{
 
         std::deque<QuantumTask *> mTasks;
 
-        Submitter(My_QDMI_Device device){
+        Submitter(QDMI_Device device){
             mDevice = device;
             mRunnerThread = std::thread(&Submitter::run, this);
             

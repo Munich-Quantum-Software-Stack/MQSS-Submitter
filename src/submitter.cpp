@@ -31,13 +31,13 @@ int Submitter::acceptATask(QuantumTask* mQuantumTask){
 
 void Submitter::run(){
     int waitTimeSec = 5;
-    //if(this->mDevice == NULL){
-    //    std::cout << "Dafuq" << std::endl;
-    //}else{
-    //    if(&(this->mDevice->library) == NULL){
-    //        std::cout << "Dafuq2" << std::endl;
-    //    }
-    //}
+    if(this->mDevice == NULL){
+        std::cout << "Dafuq" << std::endl;
+    }else{
+        if(&(this->mDevice->library) == NULL){
+            std::cout << "Dafuq2" << std::endl;
+        }
+    }
 
     
 
