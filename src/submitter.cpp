@@ -3,55 +3,25 @@
 #include <iostream>
 #include <unistd.h>
 
-int Submitter::acceptATask(QuantumTask* mQuantumTask, int mPosition){
-    // Will be updated
-    
-    std::deque<QuantumTask *> taskQueue = this->mTasks;
-    
-    this->mTasks.push_front(mQuantumTask);
-    
-    
-    this->mTotalDuration += mQuantumTask->mDuration;
-    
-    return 0;
-}
 
-int Submitter::acceptATask(QuantumTask* mQuantumTask){
-
-    // Will be updated
-    std::deque<QuantumTask *> taskQueue = this->mTasks;
-    
-    taskQueue.insert(taskQueue.end(), mQuantumTask);
-
-    this->mTotalDuration += mQuantumTask->mDuration;
-    
-    return 0;
-}
-
-
-void Submitter::run(){
-    int waitTimeSec = 5;
-    //if(this->mDevice == NULL){
-    //    std::cout << "Dafuq" << std::endl;
-    //}else{
-    //    if(&(this->mDevice->library) == NULL){
-    //        std::cout << "Dafuq2" << std::endl;
-    //    }
-    //}
-
-    
-
+void Submitter::run() {
     while (true) {
-
-        if(!this->getQueueSize()){
-            std::cout << "Now playing: LRZ Park - Waiting for the Quantum Task" << std::endl;
-            sleep(waitTimeSec);
-            continue;
+        if (!mQueue.empty()) {
+            QuantumTask* task = mQueue.top();
+            std::cout << "   [SubmitterQueue]......Executing task with ID " << task->mTaskId << std::endl;
+            mQueue.pop();
+            std::cout << "   [SubmitterQueue]......Task popped from queue. Notifying observers" << std::endl;
+            // Notify observers
+            for (ISubmitterObserver* observer : observers) {
+                observer->onTaskPopped(task);
+            }
+            // TODO: Execute the task in the QDMI device.
+            std::this_thread::sleep_for(std::chrono::seconds(5));
+        } else {
+            std::cout << "   [SubmitterQueue]......Queue is empty. Sleeping for 5 seconds" << std::endl;
+            // If there are no tasks, sleep for a while to avoid busy waiting.
+            std::this_thread::sleep_for(std::chrono::seconds(5));
         }
-
-        std::cout << "I got the Quantum Task! " << this->getQueueSize() <<  std::endl;
-        //this->mTasks.pop_back();
-        sleep(100);
     }
 }
 

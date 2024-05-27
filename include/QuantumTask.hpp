@@ -41,6 +41,7 @@ struct QuantumTask
     string mResultsDestination;
     vector<My_QDMI_Device> mPreferredQpus;
     float mDuration;
+    int mExecutionOrder;
     My_QDMI_Device mScheduledQpu;
     int mPriority;
     float mAge;
@@ -56,6 +57,8 @@ struct QuantumTask
     string mChangeSelector;
     string mChangeScheduler;
     ThreadSafeModule mThreadSafeModule;
+
+    QuantumTask(int id) : mTaskId(id) {};
 };
 
 #endif

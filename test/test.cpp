@@ -33,7 +33,7 @@ int main(){
     //
     while(true){
         QuantumTask* mQuantumTask = (QuantumTask*) malloc(sizeof(QuantumTask));
-        mySubmitter.acceptATask(mQuantumTask, 0);
+        mySubmitter.mQueue.push(mQuantumTask);
         std::srand(std::time(nullptr)); // use current time as seed for random generator
         int random_value = 1 + std::rand() / ((RAND_MAX + 1u) / 10); 
         std::cout << "Will wait for " << random_value << std::endl;
