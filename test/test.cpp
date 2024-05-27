@@ -32,7 +32,7 @@ int main(){
     //    Submitter mySubmitter(device);
     //
     while(true){
-        QuantumTask* mQuantumTask = (QuantumTask*) malloc(sizeof(QuantumTask));
+        std::shared_ptr<QuantumTask> mQuantumTask = std::make_shared<QuantumTask>(1);
         mySubmitter.mQueue.push(mQuantumTask);
         std::srand(std::time(nullptr)); // use current time as seed for random generator
         int random_value = 1 + std::rand() / ((RAND_MAX + 1u) / 10); 

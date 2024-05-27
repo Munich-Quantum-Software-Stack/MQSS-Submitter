@@ -2,6 +2,7 @@
 #define QUANTUMTASK_H
 
 // #include <qdmi.h>#include <queue>
+#include <memory>
 #include <string>
 #include <ctime>
 #include <time.h>
@@ -33,7 +34,7 @@ inline bool operator==(const My_QDMI_Device& lhs, const My_QDMI_Device& rhs) {
 struct QuantumTask
 {
     int mTaskId;
-    QuantumTask* pParentTask;
+    std::shared_ptr<QuantumTask> pParentTask;
     int mNumberQbits;
     int mNumberShots;
     string mCircuitFile;

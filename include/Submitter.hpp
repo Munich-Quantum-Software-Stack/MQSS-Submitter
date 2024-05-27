@@ -8,7 +8,7 @@
 
 class ISubmitterObserver {
 public:
-    virtual void onTaskPopped(QuantumTask* task) = 0;
+    virtual void onTaskPopped(std::shared_ptr<QuantumTask> task) = 0;
 };
 
 class Submitter{
@@ -17,17 +17,17 @@ class Submitter{
         My_QDMI_Device mDevice;
         void run();
         std::thread mRunnerThread;
-        std::vector<ISubmitterObserver*> observers;
+        std::vector<std::shared_ptr<ISubmitterObserver>> observers;
 
         struct CompareExecutionOrder {
-            bool operator()(const QuantumTask* lhs, const QuantumTask* rhs) const {
+            bool operator()(const std::shared_ptr<QuantumTask> lhs, const std::shared_ptr<QuantumTask> rhs) const {
                 return lhs->mExecutionOrder < rhs->mExecutionOrder;
             }
         };
 
     public:
 
-        std::priority_queue<QuantumTask*, std::vector<QuantumTask*>, CompareExecutionOrder> mQueue;
+        std::priority_queue<std::shared_ptr<QuantumTask>, std::vector<std::shared_ptr<QuantumTask>>, CompareExecutionOrder> mQueue;
 
         Submitter(My_QDMI_Device device){
             mDevice = device;
@@ -40,15 +40,15 @@ class Submitter{
             }
         }
 
-        void addObserver(ISubmitterObserver* observer) {
+        void addObserver(std::shared_ptr<ISubmitterObserver> observer) {
             observers.push_back(observer);
         }
 
-        void removeObserver(ISubmitterObserver* observer) {
+        void removeObserver(std::shared_ptr<ISubmitterObserver> observer) {
             observers.erase(std::remove(observers.begin(), observers.end(), observer), observers.end());
         }
 
-        void insertTask(QuantumTask* task) {
+        void insertTask(std::shared_ptr<QuantumTask> task) {
             std::cout << "   [SubmitterQueue]......Inserting task with ID " << task->mTaskId << "...\n";
             mQueue.push(task);
         }
