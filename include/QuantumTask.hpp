@@ -17,6 +17,7 @@ using namespace std;
 // --------------------------------------------------------------------------------------------
 struct My_QDMI_Device {
     std::string mName;
+    My_QDMI_Device(std::string name) : mName(name) {};
 };
 namespace std {
     template <>
@@ -59,7 +60,7 @@ struct QuantumTask
     string mChangeScheduler;
     ThreadSafeModule mThreadSafeModule;
 
-    QuantumTask(int id) : mTaskId(id) {};
+    QuantumTask(int id) : mTaskId(id), mScheduledQpu("") {};
 };
 
 #endif

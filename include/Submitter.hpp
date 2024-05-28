@@ -29,10 +29,7 @@ class Submitter{
 
         std::priority_queue<std::shared_ptr<QuantumTask>, std::vector<std::shared_ptr<QuantumTask>>, CompareExecutionOrder> mQueue;
 
-        Submitter(My_QDMI_Device device){
-            mDevice = device;
-            mRunnerThread = std::thread(&Submitter::run, this);
-        }
+        Submitter(My_QDMI_Device device) : mDevice(device), mRunnerThread(&Submitter::run, this) {}
 
         ~Submitter() {
             if (mRunnerThread.joinable()) {
