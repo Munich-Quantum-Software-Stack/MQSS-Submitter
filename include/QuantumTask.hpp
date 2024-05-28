@@ -1,8 +1,10 @@
 #ifndef QUANTUMTASK_H
 #define QUANTUMTASK_H
 
-// #include <qdmi.h>#include <queue>
 #include <memory>
+//#include <qdmi.h>
+#include <queue>
+
 #include <string>
 #include <ctime>
 #include <time.h>
@@ -32,6 +34,7 @@ inline bool operator==(const My_QDMI_Device& lhs, const My_QDMI_Device& rhs) {
 }
 // --------------------------------------------------------------------------------------------
 // --------------------------------------------------------------------------------------------
+
 struct QuantumTask
 {
     int mTaskId;
@@ -41,7 +44,7 @@ struct QuantumTask
     string mCircuitFile;
     string mCircuitFileType;
     string mResultsDestination;
-    vector<My_QDMI_Device> mPreferredQpus;
+    vector<QDMI_Device> mPreferredQpus;
     float mDuration;
     int mExecutionOrder;
     My_QDMI_Device mScheduledQpu;

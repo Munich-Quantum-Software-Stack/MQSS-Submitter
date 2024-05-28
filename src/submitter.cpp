@@ -1,4 +1,3 @@
-#include "qdmi_internal.h"
 #include <Submitter.hpp>
 #include <iostream>
 #include <unistd.h>

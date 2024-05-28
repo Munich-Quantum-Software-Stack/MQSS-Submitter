@@ -1,8 +1,8 @@
 #include <qdmi.h>
 #include <Submitter.hpp>
-#include <fomac.hpp>
 #include <unistd.h>
 #include <vector>
+#include <iostream>
 
 #define CHECK_ERR(a, b)                                                        \
     {                                                                          \
@@ -21,16 +21,19 @@ int main(){
     CHECK_ERR(err, "QInfo_create");
 
     err = QDMI_session_init(info, &session);
+    int count;
+    QDMI_core_device_count(&session, &count);
 
-    //std::vector<QDMI_Device> devices = FOMAC_available_devices(false);
-    std::vector<My_QDMI_Device> devices = {My_QDMI_Device{"q5"}, My_QDMI_Device{"q20"}};
-
+    printf("Number of device = %d\n", count);
+    std::vector<QDMI_Device> devices;
+    for(int index = 0; index < count; index++)
+        QDMI_core_open_device(&session, 0, &info, &devices[index]);
+    
+    
     std::vector<Submitter> submitter;
 
     Submitter mySubmitter(devices.front());
-    //for(QDMI_Device device : devices){
-    //    Submitter mySubmitter(device);
-    //
+
     while(true){
         std::shared_ptr<QuantumTask> mQuantumTask = std::make_shared<QuantumTask>(1);
         mySubmitter.mQueue.push(mQuantumTask);
