@@ -1,4 +1,3 @@
-#include "qdmi_internal.h"
 #include <Submitter.hpp>
 #include <iostream>
 #include <unistd.h>
@@ -31,16 +30,7 @@ int Submitter::acceptATask(QuantumTask* mQuantumTask){
 
 void Submitter::run(){
     int waitTimeSec = 5;
-    if(this->mDevice == NULL){
-        std::cout << "Dafuq" << std::endl;
-    }else{
-        if(&(this->mDevice->library) == NULL){
-            std::cout << "Dafuq2" << std::endl;
-        }
-    }
-
     
-
     while (true) {
 
         if(!this->getQueueSize()){

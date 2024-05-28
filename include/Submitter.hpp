@@ -1,11 +1,10 @@
 #ifndef SUBMITTER_H
 #define SUBMITTER_H
 
+#include "QuantumTask.hpp"
 #include <cstddef>
-#include <qdmi.h>
 #include <queue>
 #include <thread>
-#include <QuantumTask.hpp>
 
 class Submitter{
 
