@@ -44,7 +44,7 @@ struct QuantumTask
     string mCircuitFile;
     string mCircuitFileType;
     string mResultsDestination;
-    vector<QDMI_Device> mPreferredQpus;
+    vector<My_QDMI_Device> mPreferredQpus;
     float mDuration;
     int mExecutionOrder;
     My_QDMI_Device mScheduledQpu;

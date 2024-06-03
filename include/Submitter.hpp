@@ -21,7 +21,7 @@ class Submitter{
 
         struct CompareExecutionOrder {
             bool operator()(const std::shared_ptr<QuantumTask> lhs, const std::shared_ptr<QuantumTask> rhs) const {
-                return lhs->mExecutionOrder < rhs->mExecutionOrder;
+                return lhs->mExecutionOrder > rhs->mExecutionOrder;
             }
         };
 
