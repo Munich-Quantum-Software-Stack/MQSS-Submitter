@@ -12,6 +12,13 @@
         }                                                                      \
     }
 
+bool isQueueEmpty(const std::unique_ptr<Submitter>& sub) {
+    while (!sub->mQueue.empty()) {
+        usleep(1000);
+    }
+    return true;
+}
+
 int main(){
 
     QInfo info;
@@ -43,7 +50,7 @@ int main(){
     }
 
     // Distrubute random tasks among the submitters
-    int numOfTasks = 3 * submitters.size();
+    int numOfTasks = 1 * submitters.size();
     int id = 0;
     while(id < numOfTasks){
         // Create a new quantum task
@@ -58,17 +65,16 @@ int main(){
         // Assign the task to a random submitter
         submitters[random_value % submitters.size()]->mQueue.push(mQuantumTask);
 
-        std::cout << "Will wait for " << random_value << std::endl;
+        std::cout << "Will wait for " << random_value << "s before scheduling next task" << std::endl;
         sleep(random_value);
     }
 
-    // Wait for all tasks to be executed (removed from the queue)
-    for (auto& sub : submitters) {
-        while (true) {
-            if (sub->mQueue.empty()) {
-                break;
-            }
-            usleep(1000);
-        }
+    while (!std::all_of(submitters.begin(), submitters.end(), isQueueEmpty)) {
+        // Wait for all tasks to be executed (removed from the queue)
     }
+    // Clean up
+    for(auto& sub : submitters){
+        sub.reset();
+    }
+    return 0;
 }

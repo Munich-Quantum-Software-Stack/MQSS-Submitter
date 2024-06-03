@@ -12,6 +12,12 @@ public:
     virtual void onTaskPopped(std::shared_ptr<QuantumTask> task) = 0;
 };
 
+/*
+The Submitter class is responsible for submitting tasks to the QDMI device.
+It has a queue of tasks that are submitted to the device according to their execution order.
+Lowest execution order tasks are submitted first.
+A Submitter can have multiple observers that are notified when a task is popped from the queue.
+*/
 class Submitter{
 
     private: 
