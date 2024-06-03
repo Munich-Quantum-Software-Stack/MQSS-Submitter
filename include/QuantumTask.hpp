@@ -60,7 +60,7 @@ struct QuantumTask
     string mChangeScheduler;
     ThreadSafeModule mThreadSafeModule;
 
-    QuantumTask(int id) : mTaskId(id), mScheduledQpu("") {};
+    QuantumTask(int id) : mTaskId(id), mScheduledQpu(""), mAge(0), mEnd(0), pParentTask(nullptr) {};
 };
 
 #endif
