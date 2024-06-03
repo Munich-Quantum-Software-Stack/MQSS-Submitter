@@ -14,7 +14,6 @@
 
 int main(){
 
-
     QInfo info;
     QDMI_Session session = NULL;
     int err = QInfo_create(&info);
@@ -25,31 +24,41 @@ int main(){
     QDMI_core_device_count(&session, &count);
 
     printf("Number of device = %d\n", count);
-    std::vector<QDMI_Device> devices;
-    for(int index = 0; index < count; index++)
-        QDMI_core_open_device(&session, 0, &info, &devices[index]);
-    
-    
-    std::vector<Submitter> submitter;
-    Submitter mySubmitter(devices.front());
+    std::vector<std::unique_ptr<Submitter>> submitters;
 
-    int numOfTasks = 10;
+    // One submitter per device
+    for(int index = 0; index < count; index++) {
+        QDMI_Device device;
+        QDMI_core_open_device(&session, index, &info, &device);
+        submitters.push_back(std::make_unique<Submitter>(device));    
+    }
+    // Distrubute random tasks among the submitters
+    int numOfTasks = 10 * submitters.size();
     int id = 0;
     while(id < numOfTasks){
+        // Create a new quantum task
         std::shared_ptr<QuantumTask> mQuantumTask = std::make_shared<QuantumTask>(id++);
-        std::srand(std::time(nullptr)); // use current time as seed for random generator
+
+        // use current time as seed for random generator
+        std::srand(std::time(nullptr));
         int random_value = 1 + std::rand() / ((RAND_MAX + 1u) / 10); 
+        
+        // Random execution order
         mQuantumTask->mExecutionOrder = random_value;
-        mySubmitter.mQueue.push(mQuantumTask);
+        // Assign the task to a random submitter
+        submitters[random_value % submitters.size()]->mQueue.push(mQuantumTask);
+
         std::cout << "Will wait for " << random_value << std::endl;
         sleep(random_value);
     }
 
     // Wait for all tasks to be executed (removed from the queue)
-    while (true) {
-        if (mySubmitter.mQueue.empty()) {
-            break;
+    for (auto& sub : submitters) {
+        while (true) {
+            if (sub->mQueue.empty()) {
+                break;
+            }
+            usleep(1000);
         }
-        usleep(1000);
-    } 
+    }
 }
