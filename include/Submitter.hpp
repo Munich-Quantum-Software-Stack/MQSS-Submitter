@@ -4,6 +4,7 @@
 #include <queue>
 #include <thread>
 #include <iostream>
+#include <variant>
 #include <QuantumTask.hpp>
 
 class ISubmitterObserver {
@@ -14,7 +15,7 @@ public:
 class Submitter{
 
     private: 
-        My_QDMI_Device mDevice;
+        std::variant<My_QDMI_Device, QDMI_Device> mDevice;
         void run();
         std::thread mRunnerThread;
         std::vector<std::shared_ptr<ISubmitterObserver>> observers;
@@ -30,7 +31,8 @@ class Submitter{
         std::priority_queue<std::shared_ptr<QuantumTask>, std::vector<std::shared_ptr<QuantumTask>>, CompareExecutionOrder> mQueue;
 
         Submitter(My_QDMI_Device device) : mDevice(device), mRunnerThread(&Submitter::run, this) {}
-
+        Submitter(QDMI_Device device) : mDevice(device), mRunnerThread(&Submitter::run, this) {}
+        
         ~Submitter() {
             if (mRunnerThread.joinable()) {
                 mRunnerThread.join();

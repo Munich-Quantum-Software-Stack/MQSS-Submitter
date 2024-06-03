@@ -2,9 +2,8 @@
 #define QUANTUMTASK_H
 
 #include <memory>
-//#include <qdmi.h>
+#include <qdmi.h>
 #include <queue>
-
 #include <string>
 #include <ctime>
 #include <time.h>

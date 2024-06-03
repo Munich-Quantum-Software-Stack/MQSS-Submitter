@@ -11,10 +11,11 @@
             "program": "${workspaceFolder}/build/test/submitterTest",
             "args": [],
             "cwd": "${workspaceFolder}",
-            "preLaunchTask": "build",
             "env": {
                 "QDMI_CONFIG_FILE" : "/home/ubuntu/qrm.git/.qdmi-config"
             },
-        }
+            "preLaunchTask": "build"
+            
+        },
     ]
 }
