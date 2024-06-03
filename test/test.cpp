@@ -32,8 +32,18 @@ int main(){
         QDMI_core_open_device(&session, index, &info, &device);
         submitters.push_back(std::make_unique<Submitter>(device));    
     }
+
+    // TODO: Remove once QDMI_Device is fully implemented
+    std::vector<My_QDMI_Device> devices = {};
+    if (count == 0){
+        devices = {My_QDMI_Device("q5"), My_QDMI_Device("q20"), My_QDMI_Device("wmi")};
+        for(auto& device : devices){
+            submitters.push_back(std::make_unique<Submitter>(device));
+        }
+    }
+
     // Distrubute random tasks among the submitters
-    int numOfTasks = 10 * submitters.size();
+    int numOfTasks = 3 * submitters.size();
     int id = 0;
     while(id < numOfTasks){
         // Create a new quantum task
