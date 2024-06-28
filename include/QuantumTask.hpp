@@ -31,7 +31,7 @@ struct QuantumTask
     bool mNoModify;
     bool mTranspilerFlag;
     int mResultType;
-    time_t mSubmitTime;
+    string mSubmitTime;
     string mCircuitQiskit;
     string mAdditionalInformation;
     string mChangeGenerator;

@@ -9,7 +9,6 @@ int Submitter::acceptATask(QuantumTask* mQuantumTask, int mPosition){
     
     this->mTasks.push_front(mQuantumTask);
     
-    
     this->mTotalDuration += mQuantumTask->mDuration;
     
     return 0;
@@ -20,8 +19,8 @@ int Submitter::acceptATask(QuantumTask* mQuantumTask){
     // Will be updated
     std::deque<QuantumTask *> taskQueue = this->mTasks;
     
-    taskQueue.insert(taskQueue.end(), mQuantumTask);
-
+    this->mTasks.push_front(mQuantumTask);
+    
     this->mTotalDuration += mQuantumTask->mDuration;
     
     return 0;
@@ -33,14 +32,14 @@ void Submitter::run(){
     
     while (true) {
 
-        if(!this->getQueueSize()){
-            std::cout << "Now playing: LRZ Park - Waiting for the Quantum Task" << std::endl;
+        if(this->getQueueSize() == 0){
+            std::cout << "Waiting for the Task" << std::endl;
             sleep(waitTimeSec);
             continue;
         }
 
-        std::cout << "I got the Quantum Task! " << this->getQueueSize() <<  std::endl;
-        //this->mTasks.pop_back();
+        std::cout << "There is task!" << this->getQueueSize() <<  std::endl;
+        this->mTasks.pop_back();
         sleep(100);
     }
 }
