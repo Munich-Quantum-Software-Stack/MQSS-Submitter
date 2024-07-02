@@ -27,30 +27,24 @@ int main(){
     CHECK_ERR(err, "QInfo_create");
 
     err = QDMI_session_init(info, &session);
-    int count = 0;
+    int count = -1;
     QDMI_core_device_count(&session, &count);
-
     printf("Number of device = %d\n", count);
+
     std::vector<std::unique_ptr<Submitter>> submitters;
+    std::vector<QDMI_Device> devices = {};
 
     // One submitter per device
     for(int index = 0; index < count; index++) {
         QDMI_Device device;
-        QDMI_core_open_device(&session, index, &info, &device);
-        submitters.push_back(std::make_unique<Submitter>(device));    
-    }
-
-    // TODO: Remove once QDMI_Device is fully implemented
-    std::vector<My_QDMI_Device> devices = {};
-    if (count == 0){
-        devices = {My_QDMI_Device("q5"), My_QDMI_Device("q20"), My_QDMI_Device("wmi")};
-        for(auto& device : devices){
-            submitters.push_back(std::make_unique<Submitter>(device));
-        }
+        err = QDMI_core_open_device(&session, index, &info, &device);
+        CHECK_ERR(err, "QDMI_core_open_device");
+        devices.push_back(device);
+        submitters.push_back(std::make_unique<Submitter>(device));
     }
 
     // Distrubute random tasks among the submitters
-    int numOfTasks = 1 * submitters.size();
+    int numOfTasks = 2 * submitters.size();
     int id = 0;
     while(id < numOfTasks){
         // Create a new quantum task
