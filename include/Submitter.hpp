@@ -5,6 +5,7 @@
 #include <thread>
 #include <iostream>
 #include <variant>
+#include <optional>
 #include <QuantumTask.hpp>
 
 class ISubmitterObserver {
@@ -23,7 +24,9 @@ class Submitter{
     private: 
         QDMI_Device mDevice;
         void run();
+        void submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTask> task);
         std::thread mRunnerThread;
+        std::vector<std::optional<std::thread>> taskThreads{3};
         std::vector<std::shared_ptr<ISubmitterObserver>> observers;
 
         struct CompareExecutionOrder {

@@ -3,6 +3,12 @@
 #include <unistd.h>
 #include <vector>
 #include <iostream>
+#include <filesystem>
+
+#include "llvm/Support/SourceMgr.h"
+#include "llvm/IRReader/IRReader.h"
+
+using namespace llvm;
 
 #define CHECK_ERR(a, b)                                                        \
     {                                                                          \
@@ -43,24 +49,37 @@ int main(){
         submitters.push_back(std::make_unique<Submitter>(device));
     }
 
+    // Load example circuit
+    std::filesystem::path currentFilePath = __FILE__; // Get the current file path
+    std::filesystem::path currentDir = currentFilePath.parent_path(); // Get the directory of the current file
+    std::filesystem::path inputFilePath = currentDir / ("bell_state.ll"); // Construct the relative path
+
     // Distrubute random tasks among the submitters
     int numOfTasks = 2 * submitters.size();
+
     int id = 0;
     while(id < numOfTasks){
-        // Create a new quantum task
-        std::shared_ptr<QuantumTask> mQuantumTask = std::make_shared<QuantumTask>(id++);
-
-        // use current time as seed for random generator
+        // Use current time as seed for random generator
         std::srand(std::time(nullptr));
-        int random_value = 1 + std::rand() / ((RAND_MAX + 1u) / 10); 
+        int randomValue = 1 + std::rand() / ((RAND_MAX + 1u) / 10); 
         
-        // Random execution order
-        mQuantumTask->mExecutionOrder = random_value;
-        // Assign the task to a random submitter
-        submitters[random_value % submitters.size()]->mQueue.push(mQuantumTask);
+        // Create a new quantum task
+        auto mQuantumTask = std::make_shared<QuantumTask>(id);
 
-        std::cout << "Will wait for " << random_value << "s before scheduling next task" << std::endl;
-        sleep(random_value);
+        // Create a new context and module for each task
+        SMDiagnostic error;
+        orc::ThreadSafeContext TSCtx(std::make_unique<LLVMContext>());
+        std::unique_ptr<Module> module = parseIRFile(inputFilePath.string(), error, *(TSCtx.getContext()));
+        ThreadSafeModule TSM = ThreadSafeModule(std::move(module), std::move(TSCtx));
+
+        mQuantumTask->mThreadSafeModule =  std::move(TSM);
+        mQuantumTask->mExecutionOrder = randomValue;
+
+        // Assign the task to a random submitter
+        submitters[randomValue % submitters.size()]->mQueue.push(mQuantumTask);
+
+        std::cout << "Will wait for " << randomValue << "s before scheduling next task" << std::endl;
+        sleep(randomValue);
     }
 
     while (!std::all_of(submitters.begin(), submitters.end(), isQueueEmpty)) {
