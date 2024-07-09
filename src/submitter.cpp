@@ -25,6 +25,8 @@ QDMI_Status Submitter::submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTa
         }
 
         void* qirmod = static_cast<void *>(buffer.data());
+        // print the qirmod
+        std::cout << "   [qresourcemanager_d]..QIR Module: " << qirmod << std::endl;
         err = QDMI_control_pack_qir(mDevice, qirmod,&frag);
         if (QDMI_IS_ERROR(err)) {
             std::cout << "   [qresourcemanager_d]..Warning: The fragment could not be created" << std::endl;
@@ -39,7 +41,17 @@ QDMI_Status Submitter::submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTa
     
     QDMI_Status status;
     // QDMI_control_wait will only return status when the job is done
+
+    std::cout << "   [qresourcemanager_d]..Waiting for job to finish" << std::endl;
     QDMI_control_wait(mDevice, &job, &status); // The line that might 
+    // For testing wait one second
+    sleep(5);
+    std::cout << "   [qresourcemanager_d]..Job finished" << std::endl;
+    
+    // After task is done, signal the condition variable
+    std::lock_guard<std::mutex> lk(mtx);
+    // Signal that a thread slot might be available
+    cv.notify_one(); 
 
     return status;
 }
@@ -47,45 +59,35 @@ QDMI_Status Submitter::submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTa
 void Submitter::run() {   
     std::cout << "   [SubmitterQueue]......Submitter for device " << mDevice << " started." << std::endl;
     while (mRunning) {
-        if (!mQueue.empty()) {
-            // Recieved a task, check if there are any available threads to submit the task
-            bool taskSubmitted = false;
+        while (!mQueue.empty()) {
+            std::unique_lock<std::mutex> lk(mtx);
+            cv.wait(lk, [this] {
+                // Predicate: return true if any thread slot is available
+                for (const auto& threadSlot : taskThreads) {
+                    if (!threadSlot || (threadSlot && threadSlot->joinable())) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+
+            // At this point, we have at least one available slot
             for (auto& threadSlot : taskThreads) {
                 if (!threadSlot || (threadSlot && threadSlot->joinable())) {
                     if (threadSlot) {
-                        threadSlot->join(); // Ensure the finished thread is joined
+                        threadSlot->join();
+                        threadSlot.reset();
                     }
                     if (!mQueue.empty()) {
                         std::shared_ptr<QuantumTask> task = mQueue.top();
                         mQueue.pop();
-
-                        std::cout << "   [SubmitterQueue]......" << mDevice << " submitting task with ID " << task->mTaskId << std::endl;
-                        // Notify observers (SchedulerQueue)
-                        for (auto& observer : observers) {
-                            observer->onTaskPopped(task);
-                        }
-
-                        // Submit the task to the QDMI device in a new thread
-                        threadSlot.emplace(std::thread(&Submitter::submitTask, this, mDevice, task));
-                        taskSubmitted = true;
-                        break; // Exit the loop after starting a new task
+                        // Notify observers and submit task...
+                        threadSlot.emplace(&Submitter::submitTask, this, mDevice, task);
+                        break; // Important: break after assigning a task to an available slot
                     }
                 }
             }
-            if (!taskSubmitted) {
-                // All slots are in use, wait for one to become available
-                std::cout << "   [SubmitterQueue]......All threads in " << mDevice << " Queue are busy. Waiting for a slot to free up.";
-                for (auto& threadSlot : taskThreads) {
-                    if (threadSlot && threadSlot->joinable()) {
-                        threadSlot->join();
-                        break; // We've freed up a slot, so break out of the loop
-                    }
-                }
-            }
-        } else {
-            std::cout << "   [SubmitterQueue]......" << mDevice << " Queue is empty. Sleeping for 5 seconds" << std::endl;
-             // If there are no tasks, sleep for a while to avoid busy waiting.
-            std::this_thread::sleep_for(std::chrono::seconds(5));
+            lk.unlock(); // Unlock manually before potentially waiting again
         }
     }
     return;

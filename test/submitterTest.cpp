@@ -48,7 +48,7 @@ int main(){
         err = QDMI_core_open_device(&session, index, &info, &device);
         CHECK_ERR(err, "QDMI_core_open_device");
         devices.push_back(device);
-        submitters.push_back(std::make_unique<Submitter>(device));
+        submitters.push_back(std::make_unique<Submitter>(device, 3));
     }
 
     // Load example circuit
@@ -57,7 +57,7 @@ int main(){
     std::filesystem::path inputFilePath = currentDir / ("bell_state.ll"); // Construct the relative path
 
     // Distrubute random tasks among the submitters
-    int numOfTasks = 5 * submitters.size();
+    int numOfTasks = 1 * submitters.size();
 
     // Simulate the receival of tasks after optimization
     int id = 0;

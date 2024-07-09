@@ -1,6 +1,8 @@
 #ifndef SUBMITTER_HPP
 #define SUBMITTER_HPP
 
+#include <condition_variable>
+#include <mutex>
 #include <queue>
 #include <thread>
 #include <atomic>
@@ -18,15 +20,18 @@ The Submitter class is responsible for submitting tasks to the QDMI device.
 It has a queue of tasks that are submitted to the device according to their execution order.
 Lowest execution order tasks are submitted first.
 A Submitter can have multiple observers that are notified when a task is popped from the queue.
+The Submitter is initialized with a device and the number of threads that can be used to submit tasks.
+This will always keep the QPU busy with a maximum of `numThreads` that can be submitted in parallel.
 */
-class Submitter{
-
+class Submitter {
     private: 
-        void run();
+        void run();    
+        std::mutex mtx;
+        std::condition_variable cv;
         std::atomic<bool> mRunning;
         QDMI_Status submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTask> task);
         std::thread mRunnerThread;
-        std::vector<std::optional<std::thread>> taskThreads{3};
+        std::vector<std::optional<std::thread>> taskThreads;
         std::vector<std::shared_ptr<ISubmitterObserver>> observers;
 
         struct CompareExecutionOrder {
@@ -39,7 +44,7 @@ class Submitter{
         QDMI_Device mDevice;
         std::priority_queue<std::shared_ptr<QuantumTask>, std::vector<std::shared_ptr<QuantumTask>>, CompareExecutionOrder> mQueue;
 
-        Submitter(QDMI_Device device) : mDevice(device), mRunnerThread(&Submitter::run, this) {}
+        Submitter(QDMI_Device device, size_t numThreads) : mDevice(device), mRunnerThread(&Submitter::run, this), taskThreads(numThreads) {}
         
         ~Submitter() {
             if (mRunnerThread.joinable()) {
