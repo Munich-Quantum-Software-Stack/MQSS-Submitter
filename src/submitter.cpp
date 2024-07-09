@@ -39,10 +39,8 @@ void Submitter::submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTask> tas
     
     QDMI_Status status;
 
-    // TODO: Remove after following issue was resolved:
-    // https://github.com/Munich-Quantum-Software-Stack/backends/issues/2 causing SIGSEGV
     // QDMI_control_wait will only return status when the job is done
-    sleep(1); // QDMI_control_wait(mDevice, &job, &status); // The line that might 
+    QDMI_control_wait(mDevice, &job, &status); // The line that might 
 
     return;
 }
