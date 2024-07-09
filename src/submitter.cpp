@@ -10,7 +10,7 @@
 
 using namespace llvm;
 
-void Submitter::submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTask> task) {
+QDMI_Status Submitter::submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTask> task) {
     int err;
     QDMI_Fragment frag;
     SmallVector<char, 0> buffer;
@@ -38,17 +38,17 @@ void Submitter::submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTask> tas
     err = QDMI_control_submit(mDevice, &frag, task->mNumberShots, info, &job);
     
     QDMI_Status status;
-
     // QDMI_control_wait will only return status when the job is done
     QDMI_control_wait(mDevice, &job, &status); // The line that might 
 
-    return;
+    return status;
 }
 
 void Submitter::run() {   
-    std::cout << "   [SubmitterQueue]......Submitter thread started" << std::endl;
-    while (true) {
+    std::cout << "   [SubmitterQueue]......Submitter for device " << mDevice << " started." << std::endl;
+    while (mRunning) {
         if (!mQueue.empty()) {
+            // Recieved a task, check if there are any available threads to submit the task
             bool taskSubmitted = false;
             for (auto& threadSlot : taskThreads) {
                 if (!threadSlot || (threadSlot && threadSlot->joinable())) {
@@ -59,8 +59,8 @@ void Submitter::run() {
                         std::shared_ptr<QuantumTask> task = mQueue.top();
                         mQueue.pop();
 
-                        std::cout << "   [SubmitterQueue]......Executing task with ID " << task->mTaskId << std::endl;
-                        // Notify observers
+                        std::cout << "   [SubmitterQueue]......" << mDevice << " submitting task with ID " << task->mTaskId << std::endl;
+                        // Notify observers (SchedulerQueue)
                         for (auto& observer : observers) {
                             observer->onTaskPopped(task);
                         }
@@ -74,6 +74,7 @@ void Submitter::run() {
             }
             if (!taskSubmitted) {
                 // All slots are in use, wait for one to become available
+                std::cout << "   [SubmitterQueue]......All threads in " << mDevice << " Queue are busy. Waiting for a slot to free up.";
                 for (auto& threadSlot : taskThreads) {
                     if (threadSlot && threadSlot->joinable()) {
                         threadSlot->join();
@@ -82,9 +83,10 @@ void Submitter::run() {
                 }
             }
         } else {
-            std::cout << "   [SubmitterQueue]......Queue is empty. Sleeping for 5 seconds" << std::endl;
+            std::cout << "   [SubmitterQueue]......" << mDevice << " Queue is empty. Sleeping for 5 seconds" << std::endl;
              // If there are no tasks, sleep for a while to avoid busy waiting.
             std::this_thread::sleep_for(std::chrono::seconds(5));
         }
     }
+    return;
 }

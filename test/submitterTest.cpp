@@ -34,13 +34,15 @@ int main(){
 
     err = QDMI_session_init(info, &session);
     int count = -1;
+
+    // Get the number of devices
     QDMI_core_device_count(&session, &count);
-    printf("Number of device = %d\n", count);
+    printf("[Test]................Number of device = %d\n", count);
 
     std::vector<std::unique_ptr<Submitter>> submitters;
     std::vector<QDMI_Device> devices = {};
 
-    // One submitter per device
+    // Add one submitter for each device
     for(int index = 0; index < count; index++) {
         QDMI_Device device;
         err = QDMI_core_open_device(&session, index, &info, &device);
@@ -55,13 +57,14 @@ int main(){
     std::filesystem::path inputFilePath = currentDir / ("bell_state.ll"); // Construct the relative path
 
     // Distrubute random tasks among the submitters
-    int numOfTasks = 2 * submitters.size();
+    int numOfTasks = 5 * submitters.size();
 
+    // Simulate the receival of tasks after optimization
     int id = 0;
     while(id < numOfTasks){
-        // Use current time as seed for random generator
-        std::srand(std::time(nullptr));
-        int randomValue = 1 + std::rand() / ((RAND_MAX + 1u) / 10); 
+        
+        // Generate a random value < 1k
+        int randomValue = std::rand() % 1000;
         
         // Create a new quantum task
         auto mQuantumTask = std::make_shared<QuantumTask>(id);
@@ -75,19 +78,28 @@ int main(){
         mQuantumTask->mThreadSafeModule =  std::move(TSM);
         mQuantumTask->mExecutionOrder = randomValue;
 
-        // Assign the task to a random submitter
-        submitters[randomValue % submitters.size()]->mQueue.push(mQuantumTask);
+        std::cout << "   [Test]................Created task with ID " << mQuantumTask->mTaskId <<
+         " and execution order " << mQuantumTask->mExecutionOrder << "...\n";
 
-        std::cout << "Will wait for " << randomValue << "s before scheduling next task" << std::endl;
-        sleep(randomValue);
+        // Assign the task to a random submitter
+        int submitter_idx = randomValue % submitters.size();
+        submitters[submitter_idx]->insertTask(mQuantumTask);
+
+        std::cout << "   [Test]................Task with ID " << mQuantumTask->mTaskId <<
+         " assigned to Submitter for device " << submitters[submitter_idx]->mDevice << "...\n";
+        
+        id++;
+        // Wait for a random time (< 1s) before submitting the next task
+        int waitTime = randomValue * 1000;
+        usleep(waitTime);
     }
 
     while (!std::all_of(submitters.begin(), submitters.end(), isQueueEmpty)) {
-        // Wait for all tasks to be executed (removed from the queue)
     }
-    // Clean up
-    for(auto& sub : submitters){
-        sub.reset();
+    std::cout << "   [Test]................All tasks have been submitted.\n";
+    for (auto& sub : submitters) {
+        // Close the submitter
+        sub->stop();
     }
     return 0;
 }

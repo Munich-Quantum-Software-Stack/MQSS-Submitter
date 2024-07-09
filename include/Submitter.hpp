@@ -3,9 +3,9 @@
 
 #include <queue>
 #include <thread>
-#include <iostream>
-#include <variant>
+#include <atomic>
 #include <optional>
+#include <iostream>
 #include <QuantumTask.hpp>
 
 class ISubmitterObserver {
@@ -22,9 +22,9 @@ A Submitter can have multiple observers that are notified when a task is popped 
 class Submitter{
 
     private: 
-        QDMI_Device mDevice;
         void run();
-        void submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTask> task);
+        std::atomic<bool> mRunning;
+        QDMI_Status submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTask> task);
         std::thread mRunnerThread;
         std::vector<std::optional<std::thread>> taskThreads{3};
         std::vector<std::shared_ptr<ISubmitterObserver>> observers;
@@ -36,7 +36,7 @@ class Submitter{
         };
 
     public:
-
+        QDMI_Device mDevice;
         std::priority_queue<std::shared_ptr<QuantumTask>, std::vector<std::shared_ptr<QuantumTask>>, CompareExecutionOrder> mQueue;
 
         Submitter(QDMI_Device device) : mDevice(device), mRunnerThread(&Submitter::run, this) {}
@@ -56,8 +56,11 @@ class Submitter{
         }
 
         void insertTask(std::shared_ptr<QuantumTask> task) {
-            std::cout << "   [SubmitterQueue]......Inserting task with ID " << task->mTaskId << "...\n";
             mQueue.push(task);
+        }
+
+        void stop() {
+            mRunning = false;
         }
 };
 
