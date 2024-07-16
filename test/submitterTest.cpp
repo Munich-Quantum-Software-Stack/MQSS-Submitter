@@ -19,7 +19,7 @@ using namespace llvm;
     }
 
 bool isQueueEmpty(const std::unique_ptr<Submitter>& sub) {
-    while (!sub->mQueue.empty()) {
+    while (sub->getQueueSize() > 0) {
         usleep(1000);
     }
     return true;
@@ -57,7 +57,7 @@ int main(){
     std::filesystem::path inputFilePath = currentDir / ("bell_state.ll"); // Construct the relative path
 
     // Distrubute random tasks among the submitters
-    int numOfTasks = 1 * submitters.size();
+    int numOfTasks = 10 * submitters.size();
 
     // Simulate the receival of tasks after optimization
     int id = 0;
@@ -83,13 +83,13 @@ int main(){
 
         // Assign the task to a random submitter
         int submitter_idx = randomValue % submitters.size();
-        submitters[submitter_idx]->insertTask(mQuantumTask);
+        submitters[submitter_idx]->enqueue(mQuantumTask);
 
         std::cout << "   [Test]................Task with ID " << mQuantumTask->mTaskId <<
          " assigned to Submitter for device " << submitters[submitter_idx]->mDevice << "...\n";
         
         id++;
-        // Wait for a random time (< 1s) before submitting the next task
+        // Wait for a random time (< 10s) before submitting the next task
         int waitTime = randomValue * 1000;
         usleep(waitTime);
     }
@@ -99,7 +99,7 @@ int main(){
     std::cout << "   [Test]................All tasks have been submitted.\n";
     for (auto& sub : submitters) {
         // Close the submitter
-        sub->stop();
+        //sub->stop();
     }
     return 0;
 }

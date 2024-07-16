@@ -15,6 +15,12 @@ public:
     virtual void onTaskPopped(std::shared_ptr<QuantumTask> task) = 0;
 };
 
+struct CompareExecutionOrder {
+    bool operator()(const std::shared_ptr<QuantumTask> lhs, const std::shared_ptr<QuantumTask> rhs) const {
+        return lhs->mExecutionOrder > rhs->mExecutionOrder;
+    }
+};
+
 /*
 The Submitter class is responsible for submitting tasks to the QDMI device.
 It has a queue of tasks that are submitted to the device according to their execution order.
@@ -24,32 +30,51 @@ The Submitter is initialized with a device and the number of threads that can be
 This will always keep the QPU busy with a maximum of `numThreads` that can be submitted in parallel.
 */
 class Submitter {
-    private: 
-        void run();    
-        std::mutex mtx;
-        std::condition_variable cv;
-        std::atomic<bool> mRunning;
-        QDMI_Status submitTask(QDMI_Device mDevice, std::shared_ptr<QuantumTask> task);
-        std::thread mRunnerThread;
-        std::vector<std::optional<std::thread>> taskThreads;
+
+    private:
+        std::vector<std::thread> workers;
+        std::queue<std::shared_ptr<QuantumTask>> mQueue;
+        std::mutex queue_mutex;
+        std::condition_variable condition;
+        bool stop;  
+        QDMI_Status submitTask(std::shared_ptr<QuantumTask> task);
         std::vector<std::shared_ptr<ISubmitterObserver>> observers;
 
-        struct CompareExecutionOrder {
-            bool operator()(const std::shared_ptr<QuantumTask> lhs, const std::shared_ptr<QuantumTask> rhs) const {
-                return lhs->mExecutionOrder > rhs->mExecutionOrder;
-            }
-        };
 
     public:
         QDMI_Device mDevice;
-        std::priority_queue<std::shared_ptr<QuantumTask>, std::vector<std::shared_ptr<QuantumTask>>, CompareExecutionOrder> mQueue;
-
-        Submitter(QDMI_Device device, size_t numThreads) : mDevice(device), mRunnerThread(&Submitter::run, this), taskThreads(numThreads) {}
+        
+        Submitter(QDMI_Device device, size_t numThreads) : mDevice(device), stop(false) {
+            for(size_t i = 0; i < numThreads; ++i)
+                workers.emplace_back([this] {
+                    for(;;) {
+                        std::shared_ptr<QuantumTask> task;
+                        {
+                            std::unique_lock<std::mutex> lock(this->queue_mutex);
+                            this->condition.wait(lock, [this]{ return this->stop || !this->mQueue.empty(); });
+                            if(this->stop && this->mQueue.empty())
+                                return;   
+                            task = std::move(this->mQueue.front());
+                            this->mQueue.pop();
+                            // Notify observer
+                            for (auto& observer : observers) {
+                                observer->onTaskPopped(task);
+                            }
+                        }
+                        this->submitTask(task);
+                    }
+                });
+        }
         
         ~Submitter() {
-            if (mRunnerThread.joinable()) {
-                mRunnerThread.join();
-            }
+        {
+            std::unique_lock<std::mutex> lock(queue_mutex);
+            stop = true;
+        }
+        condition.notify_all();
+
+        for(std::thread &worker: workers)
+            worker.join();
         }
 
         void addObserver(std::shared_ptr<ISubmitterObserver> observer) {
@@ -60,12 +85,19 @@ class Submitter {
             observers.erase(std::remove(observers.begin(), observers.end(), observer), observers.end());
         }
 
-        void insertTask(std::shared_ptr<QuantumTask> task) {
-            mQueue.push(task);
+        void enqueue(std::shared_ptr<QuantumTask> task) {
+            {
+                std::unique_lock<std::mutex> lock(queue_mutex);
+                if(stop)
+                    throw std::runtime_error("enqueue on stopped ThreadPool");
+                mQueue.push(std::move(task));
+            }
+            condition.notify_one();
         }
 
-        void stop() {
-            mRunning = false;
+        int getQueueSize() {
+            std::unique_lock<std::mutex> lock(queue_mutex);
+            return mQueue.size();
         }
 };
 
