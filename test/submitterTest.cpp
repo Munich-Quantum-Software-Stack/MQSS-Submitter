@@ -26,6 +26,8 @@ bool isQueueEmpty(const std::unique_ptr<Submitter>& sub) {
 }
 
 int main(){
+    std::cout << std::endl;
+    std::cout << "   [Test]................Starting Submitter Test.\n";
 
     QInfo info;
     QDMI_Session session = NULL;
@@ -37,7 +39,7 @@ int main(){
 
     // Get the number of devices
     QDMI_core_device_count(&session, &count);
-    printf("[Test]................Number of device = %d\n", count);
+    std::cout << "   [Test]................Number of available devices: " << count << "\n";
 
     std::vector<std::unique_ptr<Submitter>> submitters;
     std::vector<QDMI_Device> devices = {};
@@ -51,13 +53,24 @@ int main(){
         submitters.push_back(std::make_unique<Submitter>(device, 3));
     }
 
+    std::cout << "   [Test]................Created Submitter for each of the following devices:\n";
+    for (auto& device : devices) {
+        QDMI_Device_property prop;
+        int name = -1;
+        int result = QDMI_query_device_property_i(device, prop, &name);
+        std::cout << "   [Test]................Device " << name << "\n";
+    }
+
     // Load example circuit
+    std::string inputFile = "bell_state.ll";
+    std::cout << "   [Test]................Loading example circuit: " << inputFile << "\n";
     std::filesystem::path currentFilePath = __FILE__; // Get the current file path
     std::filesystem::path currentDir = currentFilePath.parent_path(); // Get the directory of the current file
-    std::filesystem::path inputFilePath = currentDir / ("bell_state.ll"); // Construct the relative path
+    std::filesystem::path inputFilePath = currentDir / inputFile; // Construct the relative path
 
     // Distrubute random tasks among the submitters
     int numOfTasks = 10 * submitters.size();
+    std::cout << "   [Test]................There will be " << numOfTasks << " tasks created.\n";
 
     // Simulate the receival of tasks after optimization
     int id = 0;
@@ -76,30 +89,30 @@ int main(){
         ThreadSafeModule TSM = ThreadSafeModule(std::move(module), std::move(TSCtx));
 
         mQuantumTask->mThreadSafeModule =  std::move(TSM);
-        mQuantumTask->mExecutionOrder = randomValue;
+        mQuantumTask->mExecutionOrder = static_cast<double>(randomValue);
 
         std::cout << "   [Test]................Created task with ID " << mQuantumTask->mTaskId <<
-         " and execution order " << mQuantumTask->mExecutionOrder << "...\n";
+         " and execution order " << mQuantumTask->mExecutionOrder << "\n";
 
         // Assign the task to a random submitter
         int submitter_idx = randomValue % submitters.size();
         submitters[submitter_idx]->enqueue(mQuantumTask);
 
+        QDMI_Device_property prop;
+        int name = -1;
+        int result = QDMI_query_device_property_i(submitters[submitter_idx]->mDevice, prop, &name);
         std::cout << "   [Test]................Task with ID " << mQuantumTask->mTaskId <<
-         " assigned to Submitter for device " << submitters[submitter_idx]->mDevice << "...\n";
+         " assigned to Submitter for device " << name << "\n";
         
-        id++;
         // Wait for a random time (< 10s) before submitting the next task
         int waitTime = randomValue * 1000;
+        std::cout << "   [Test]................Waiting for " << waitTime << " microseconds before submitting the next task.\n";
         usleep(waitTime);
+        id++;
     }
 
     while (!std::all_of(submitters.begin(), submitters.end(), isQueueEmpty)) {
     }
     std::cout << "   [Test]................All tasks have been submitted.\n";
-    for (auto& sub : submitters) {
-        // Close the submitter
-        //sub->stop();
-    }
     return 0;
 }
