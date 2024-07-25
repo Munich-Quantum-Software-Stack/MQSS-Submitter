@@ -40,6 +40,8 @@ QDMI_Status Submitter::submitTask(std::shared_ptr<QuantumTask> task) {
     QDMI_Status status;
     // QDMI_control_wait will only return status when the job is done
     QDMI_control_wait(mDevice, &job, &status);
-        
+    
+    // Uncomment to simulate execution time
+    //usleep(10000);
     return status;
 }

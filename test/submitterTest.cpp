@@ -103,6 +103,8 @@ int main(){
         int result = QDMI_query_device_property_i(submitters[submitter_idx]->mDevice, prop, &name);
         std::cout << "   [Test]................Task with ID " << mQuantumTask->mTaskId <<
          " assigned to Submitter for device " << name << "\n";
+
+        std::cout << "   [Test]................Currently " << submitters[submitter_idx]->getQueueSize() << " tasks in the queue.\n";
         
         // Wait for a random time (< 10s) before submitting the next task
         int waitTime = randomValue * 1000;
