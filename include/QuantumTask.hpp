@@ -25,7 +25,7 @@ struct QuantumTask
     string mResultsDestination;
     vector<QDMI_Device> mPreferredQpus;
     float mDuration;
-    int mExecutionOrder;
+    double mExecutionOrder;
     QDMI_Device mScheduledQpu;
     int mPriority;
     float mAge;
