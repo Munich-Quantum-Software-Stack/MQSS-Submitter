@@ -38,12 +38,8 @@ QDMI_Status Submitter::submitTask(std::shared_ptr<QuantumTask> task) {
     err = QDMI_control_submit(this->mDevice, &frag, task->mNumberShots, info, &job);
     
     QDMI_Status status;
-    std::cout << "   [qresourcemanager_d]..Waiting for job to finish" << std::endl;
     // QDMI_control_wait will only return status when the job is done
     QDMI_control_wait(mDevice, &job, &status);
-    
-    sleep(1); // Emulate job execution time for testing (TODO: remove)
-    std::cout << "   [qresourcemanager_d]..Job finished" << std::endl;
-    
+        
     return status;
 }
