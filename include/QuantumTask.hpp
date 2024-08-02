@@ -21,10 +21,10 @@ struct QuantumTask {
   string mCircuitFile;
   string mCircuitFileType;
   string mResultsDestination;
-  vector<QDMI_Device> mPreferredQpus;
-  float mDuration;        // Expected execution time
-  double mExecutionOrder; // Decides on position in the queue
-  QDMI_Device mScheduledQpu;
+  vector<QDMI_Device> mPreferredQpus; // TODO: rename mPreferredDevice?
+  float mDuration;                    // Expected execution time
+  double mExecutionOrder;             // Decides on position in the queue
+  QDMI_Device mScheduledQpu;          // TODO: rename mScheduledDevice?
   int mPriority;
   float mAge; // Prevents starvation in the queue
   float mEnd; // Predicted time of completion (incl. queue time)
