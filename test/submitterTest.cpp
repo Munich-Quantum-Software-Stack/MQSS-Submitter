@@ -6,15 +6,12 @@
  * and assigns them to a random device. Each task is assigned a random execution
  * order and is submitted to the queue of the associated submitter.
  */
+#include "llvm/IRReader/IRReader.h"
+#include "llvm/Support/SourceMgr.h"
 #include <Submitter.hpp>
 #include <filesystem>
 #include <iostream>
-#include <qdmi.h>
 #include <unistd.h>
-#include <vector>
-
-#include "llvm/IRReader/IRReader.h"
-#include "llvm/Support/SourceMgr.h"
 
 using namespace llvm;
 
@@ -25,9 +22,10 @@ using namespace llvm;
     }                                                                          \
   }
 
+// Wait until the queue is empty
 bool isQueueEmpty(const std::unique_ptr<Submitter> &sub) {
   while (sub->getQueueSize() > 0) {
-    usleep(1000);
+    sleep(1); // Sleep for 1 second
   }
   return true;
 }
@@ -124,13 +122,7 @@ int main() {
 
     std::cout << "   [Test]................Currently "
               << submitters[submitter_idx]->getQueueSize()
-              << " tasks in the queue." << std::endl;
-
-    // Wait for a random time (< 10s) before submitting the next task
-    int waitTime = randomValue * 1000;
-    std::cout << "   [Test]................Waiting for " << waitTime
-              << " microseconds before submitting the next task." << std::endl;
-    usleep(waitTime);
+              << " task(s) in the queue." << std::endl;
     id++;
   }
 
