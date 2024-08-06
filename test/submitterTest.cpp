@@ -76,7 +76,7 @@ int main() {
   std::filesystem::path currentDir =
       currentFilePath.parent_path(); // Get the directory of the current file
   std::filesystem::path inputFilePath =
-      currentDir / inputFile; // Construct the relative path
+      currentDir / "inputs" / inputFile; // Construct the relative path
 
   // Distrubute random tasks among the submitters
   int numOfTasks = 10 * submitters.size();
@@ -130,5 +130,11 @@ int main() {
   }
   std::cout << "   [Test]................All tasks have been submitted."
             << std::endl;
+
+  // Terminate all submitters
+  for (auto &sub : submitters) {
+    sub->~Submitter();
+  }
+
   return 0;
 }

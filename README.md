@@ -49,9 +49,9 @@ cd submitter
 
 2. Set the environment variables:
 ```sh
-export QDMI_CONFIG_FILE="$(pwd)/test/.qdmi-config"
-export CONF_IBM="$(pwd)/test/ibm_conf.json"
-export PROP_IBM="$(pwd)/test/ibm_prob.json"
+export QDMI_CONFIG_FILE="$(pwd)/test/config/.qdmi-config"
+export CONF_IBM="$(pwd)/test/config/ibm_conf.json"
+export PROP_IBM="$(pwd)/test/config/ibm_prob.json"
 ```
 
 3. Run the test:
