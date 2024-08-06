@@ -3,12 +3,12 @@
  * @brief Implementation of the submitter class.
  */
 #include "Submitter.hpp"
-#include "llvm/ADT/SmallVector.h"
-#include "llvm/Bitcode/BitcodeWriter.h"
-#include "llvm/IR/Module.h"
-#include "llvm/IRReader/IRReader.h"
-#include "llvm/Support/raw_ostream.h"
 #include <iostream>
+#include <llvm/ADT/SmallVector.h>
+#include <llvm/Bitcode/BitcodeWriter.h>
+#include <llvm/IR/Module.h>
+#include <llvm/IRReader/IRReader.h>
+#include <llvm/Support/raw_ostream.h>
 #include <unistd.h>
 
 using namespace llvm;
@@ -143,16 +143,25 @@ QDMI_Status Submitter::submitTask(std::shared_ptr<QuantumTask> task) {
   });
 
   QInfo info;
-  QInfo_create(&info);
+  err = QInfo_create(&info);
+  if (QDMI_IS_ERROR(err)) {
+    std::cerr << "Warning: Error during QInfo_create" << std::endl;
+  }
+
   QDMI_Job job;
   err =
       QDMI_control_submit(this->mDevice, &frag, task->mNumberShots, info, &job);
+  if (QDMI_IS_ERROR(err)) {
+    std::cerr << "Warning: Error during QDMI_control_submit" << std::endl;
+  }
 
   QDMI_Status status;
   // QDMI_control_wait will only return status when the job is done
   QDMI_control_wait(mDevice, &job, &status);
+  if (QDMI_IS_ERROR(err)) {
+    std::cerr << "Warning: Error during QDMI_control_wait" << std::endl;
+  }
 
-  // Uncomment to simulate execution time
-  // usleep(10000);
+  // usleep(10000); // Uncomment to simulate execution time
   return status;
 }

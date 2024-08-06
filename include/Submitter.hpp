@@ -1,7 +1,7 @@
 #ifndef SUBMITTER_HPP
 #define SUBMITTER_HPP
 
-#include <QuantumTask.hpp>
+#include "QuantumTask.hpp"
 #include <condition_variable>
 #include <memory>
 #include <mutex>
