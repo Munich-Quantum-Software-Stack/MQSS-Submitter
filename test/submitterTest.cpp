@@ -131,10 +131,5 @@ int main() {
   std::cout << "   [Test]................All tasks have been submitted."
             << std::endl;
 
-  // Terminate all submitters
-  for (auto &sub : submitters) {
-    sub->~Submitter();
-  }
-
   return 0;
 }
