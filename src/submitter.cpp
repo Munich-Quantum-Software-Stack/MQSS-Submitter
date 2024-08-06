@@ -3,6 +3,7 @@
  * @brief Implementation of the submitter class.
  */
 #include "Submitter.hpp"
+#include "qinfo.h"
 #include <iostream>
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/Bitcode/BitcodeWriter.h>
@@ -144,7 +145,7 @@ QDMI_Status Submitter::submitTask(std::shared_ptr<QuantumTask> task) {
 
   QInfo info;
   err = QInfo_create(&info);
-  if (QDMI_IS_ERROR(err)) {
+  if (QInfo_is_Error(err)) {
     std::cerr << "Warning: Error during QInfo_create" << std::endl;
   }
 
