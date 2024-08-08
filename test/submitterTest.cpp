@@ -6,9 +6,10 @@
  * and assigns them to a random device. Each task is assigned a random execution
  * order and is submitted to the queue of the associated submitter.
  */
+#include "qdmi.h"
 #include "llvm/IRReader/IRReader.h"
 #include "llvm/Support/SourceMgr.h"
-#include <Submitter.hpp>
+#include <submitter.hpp>
 #include <filesystem>
 #include <iostream>
 #include <unistd.h>
@@ -39,10 +40,12 @@ int main() {
   CHECK_ERR(err, "QInfo_create");
 
   err = QDMI_session_init(info, &session);
+  CHECK_ERR(err, "QDMI_session_init");
   int count = -1;
 
   // Get the number of devices
   QDMI_core_device_count(&session, &count);
+  CHECK_ERR(err, "QDMI_core_device_count");
   std::cout << "   [Test]................Number of available devices: " << count
             << std::endl;
 
@@ -62,12 +65,12 @@ int main() {
                "following devices:"
             << std::endl;
   for (auto &device : devices) {
-    QDMI_Device_property prop;
-    int name = -1;
-    int result = QDMI_query_device_property_i(device, prop, &name);
+    QDMI_Device_property prop = BACKEND_NAME;
+    char* name;
+    err = QDMI_query_device_property_c(device, prop, &name);
+    CHECK_ERR(err, "QDMI_query_device_property_c");
     std::cout << "   [Test]................Device " << name << std::endl;
   }
-
   // Load example circuit
   std::string inputFile = "bell_state.ll";
   std::cout << "   [Test]................Loading example circuit: " << inputFile
@@ -112,10 +115,11 @@ int main() {
     int submitter_idx = randomValue % submitters.size();
     submitters[submitter_idx]->enqueue(mQuantumTask);
 
-    QDMI_Device_property prop;
-    int name = -1;
-    int result = QDMI_query_device_property_i(
+    QDMI_Device_property prop = BACKEND_NAME;
+    char* name;
+    int result = QDMI_query_device_property_c(
         submitters[submitter_idx]->mDevice, prop, &name);
+    CHECK_ERR(err, "QDMI_query_device_property_c");
     std::cout << "   [Test]................Task with ID "
               << mQuantumTask->mTaskId << " assigned to Submitter for device "
               << name << std::endl;

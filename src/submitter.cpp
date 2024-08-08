@@ -2,7 +2,7 @@
  * @file submitter.cpp
  * @brief Implementation of the submitter class.
  */
-#include "Submitter.hpp"
+#include "submitter.hpp"
 #include "qinfo.h"
 #include <iostream>
 #include <llvm/ADT/SmallVector.h>
