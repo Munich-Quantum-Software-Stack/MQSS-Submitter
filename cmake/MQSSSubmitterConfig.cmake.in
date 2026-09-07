@@ -1,0 +1,16 @@
+@PACKAGE_INIT@
+
+# Deliberately no find_dependency(qdmi).
+#
+# QDMI is a PRIVATE build-time dependency (Step 3): it is fetched into the QRM
+# build, never installed, and nothing in the installed interface names a QDMI
+# type. A consumer of MQSSSubmitter needs no QDMI package, no QDMI headers and
+# no QDMI checkout -- that is precisely what the ISubmitter seam is for, and
+# Step 6's consumer test runs in an environment with none of them to prove it.
+#
+# Revision 2 of this plan called find_dependency(qdmi) here. It would have
+# failed for every consumer, because there is no installed qdmi package to find.
+
+include("${CMAKE_CURRENT_LIST_DIR}/MQSSSubmitterTargets.cmake")
+
+check_required_components(MQSSSubmitter)

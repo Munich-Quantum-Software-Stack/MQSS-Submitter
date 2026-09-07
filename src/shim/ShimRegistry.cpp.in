@@ -1,0 +1,41 @@
+/*
+ * Copyright (c) 2026 MQSS Maintainers
+ * All rights reserved.
+ *
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+ */
+
+/// @file ShimRegistry.cpp
+/// @brief GENERATED from ShimRegistry.cpp.in by QdmiShims.cmake. Do not edit.
+///
+/// Maps each supported QDMI version to the shim compiled against it. The list
+/// is generated so that adding a version means adding a QRMCI_QDMI_VERSIONS
+/// entry and a VersionRegistry row, and nothing else.
+///
+/// This file is compiled once, without MQSS_QDMI_NS, and includes no QDMI
+/// header. It may therefore name every instantiation at once -- ShimVtable is
+/// the one type they all agree on.
+
+#include "ShimVtable.h"
+
+#include <array>
+
+namespace mqss::submitter {
+
+@QDMI_SHIM_DECLARATIONS@
+
+const ShimVtable *shimForVersion(const AbiVersion &version) {
+  using VtableFn = const ShimVtable *(*)();
+  static constexpr std::array<VtableFn, @QDMI_SHIM_COUNT@> kShims{
+@QDMI_SHIM_ENTRIES@  };
+
+  for (const auto &shim : kShims) {
+    const ShimVtable *const table = shim();
+    if (table->version == version) {
+      return table;
+    }
+  }
+  return nullptr;
+}
+
+} // namespace mqss::submitter
