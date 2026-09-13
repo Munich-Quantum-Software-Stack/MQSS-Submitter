@@ -1,14 +1,13 @@
-set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../cmake" ${CMAKE_MODULE_PATH})
+# Copyright (c) 2026 MQSS Maintainers
+# All rights reserved.
+#
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-find_package(qdmi REQUIRED)
+add_library(mqss_submitter INTERFACE)
+target_include_directories(
+  mqss_submitter INTERFACE $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>
+                           $<INSTALL_INTERFACE:include>)
+target_compile_features(mqss_submitter INTERFACE cxx_std_23)
 
-target_include_directories(submitter PUBLIC QDMI_INCLUDE_DIRS)
-target_include_directories(submitter PUBLIC QINFO_INCLUDE_DIRS)
-
-
-target_sources(submitter PRIVATE
-    "submitter.cpp"
-)
-
-target_link_libraries(submitter PUBLIC qdmi)
-
+# Internal headers (src/internal/) are never part of this interface: they are
+# added directly to whichever translation unit needs them, never installed.
