@@ -18,11 +18,15 @@
 // (examples/driver/qdmi_example_driver.cpp) to resolve each symbol by hand.
 //
 // Usage: mqss_submitter_device_check [device-path] [device-prefix] [token]
-//                                    [base-url]
+//                                    [base-url] [payload-type]
 // Every argument is optional and falls back to the CMake-configured example
-// Device fixture (device-path, device-prefix), "device-check" (token), or an
-// empty value (base-url) when omitted.
+// Device fixture (device-path, device-prefix), "device-check" (token), an
+// empty value (base-url), or "qasm2" (payload-type) when omitted.
+// payload-type selects which example circuit is submitted: "qasm2" (a Bell
+// state in OpenQASM 2.0) or "qir" (the same Bell state as QIR base-profile
+// text).
 
+#include <array>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -39,7 +43,7 @@ constexpr std::string_view kDefaultDevicePath =
 constexpr std::string_view kDefaultDevicePrefix =
     MQSS_SUBMITTER_DEVICE_CHECK_DEVICE_PREFIX;
 
-constexpr std::string_view kPayload = R"(OPENQASM 2.0;
+constexpr std::string_view kPayloadQasm2 = R"(OPENQASM 2.0;
 include "qelib1.inc";
 qreg q[2];
 creg c[2];
@@ -49,13 +53,71 @@ measure q[0] -> c[0];
 measure q[1] -> c[1];
 )";
 
-constexpr QDMI_Program_Format kPayloadFormat = QDMI_PROGRAM_FORMAT_QASM2;
+// The same Bell state as QIR base-profile text
+// (QDMI_PROGRAM_FORMAT_QIRBASESTRING).
+constexpr std::string_view kPayloadQir = R"(; ModuleID = 'bell-state'
+source_filename = "bell-state"
+
+%Qubit = type opaque
+%Result = type opaque
+
+define void @bell-state() #0 {
+entry:
+  call void @__quantum__rt__initialize(i8* null)
+  call void @__quantum__qis__h__body(%Qubit* null)
+  call void @__quantum__qis__cnot__body(%Qubit* null, %Qubit* inttoptr (i64 1 to %Qubit*))
+  call void @__quantum__qis__mz__body(%Qubit* null, %Result* null)
+  call void @__quantum__qis__mz__body(%Qubit* inttoptr (i64 1 to %Qubit*), %Result* inttoptr (i64 1 to %Result*))
+  call void @__quantum__rt__array_record_output(i64 2, i8* null)
+  call void @__quantum__rt__result_record_output(%Result* null, i8* null)
+  call void @__quantum__rt__result_record_output(%Result* inttoptr (i64 1 to %Result*), i8* null)
+  ret void
+}
+
+declare void @__quantum__rt__initialize(i8*)
+declare void @__quantum__qis__h__body(%Qubit*)
+declare void @__quantum__qis__cnot__body(%Qubit*, %Qubit*)
+declare void @__quantum__qis__mz__body(%Qubit*, %Result* writeonly) #1
+declare void @__quantum__rt__array_record_output(i64, i8*)
+declare void @__quantum__rt__result_record_output(%Result*, i8*)
+
+attributes #0 = { "entry_point" "num_required_qubits"="2" "num_required_results"="2" "output_labeling_schema" "qir_profiles"="custom" }
+attributes #1 = { "irreversible" }
+
+!llvm.module.flags = !{!0, !1, !2, !3}
+
+!0 = !{i32 1, !"qir_major_version", i32 1}
+!1 = !{i32 7, !"qir_minor_version", i32 0}
+!2 = !{i32 1, !"dynamic_qubit_management", i1 false}
+!3 = !{i32 1, !"dynamic_result_management", i1 false}
+)";
+
+struct PayloadChoice {
+  std::string_view name;
+  std::string_view payload;
+  QDMI_Program_Format format;
+};
+
+constexpr std::array<PayloadChoice, 2> kPayloadChoices{{
+    {"qasm2", kPayloadQasm2, QDMI_PROGRAM_FORMAT_QASM2},
+    {"qir", kPayloadQir, QDMI_PROGRAM_FORMAT_QIRBASESTRING},
+}};
+
 constexpr size_t kShotsNum = 100;
-constexpr size_t kWaitTimeoutSeconds = 30;
+constexpr size_t kWaitTimeoutSeconds = 0; // 0 means "wait forever"
 
 [[noreturn]] void fail(const std::string &what) {
   std::fprintf(stderr, "%s\n", what.c_str());
   std::exit(EXIT_FAILURE);
+}
+
+const PayloadChoice &payloadChoiceFor(const std::string &payloadType) {
+  for (const PayloadChoice &choice : kPayloadChoices) {
+    if (choice.name == payloadType) {
+      return choice;
+    }
+  }
+  fail("unknown payload-type '" + payloadType + "': expected 'qasm2' or 'qir'");
 }
 
 void check(int status, std::string_view what) {
@@ -146,9 +208,9 @@ std::vector<std::string> splitOnComma(const std::string &text) {
 } // namespace
 
 int main(int argc, char **argv) {
-  if (argc > 5) {
+  if (argc > 6) {
     fail("usage: " + std::string(argv[0]) +
-         " [device-path] [device-prefix] [token] [base-url]");
+         " [device-path] [device-prefix] [token] [base-url] [payload-type]");
   }
   const std::string devicePath =
       argc > 1 ? argv[1] : std::string(kDefaultDevicePath);
@@ -156,6 +218,8 @@ int main(int argc, char **argv) {
       argc > 2 ? argv[2] : std::string(kDefaultDevicePrefix);
   const std::string token = argc > 3 ? argv[3] : "device-check";
   const std::string baseUrl = argc > 4 ? argv[4] : "";
+  const std::string payloadType = argc > 5 ? argv[5] : "qasm2";
+  const PayloadChoice &payload = payloadChoiceFor(payloadType);
 
   void *handle = dlopen(devicePath.c_str(), RTLD_NOW | RTLD_LOCAL);
   if (handle == nullptr) {
@@ -204,12 +268,12 @@ int main(int argc, char **argv) {
   check(sessionAlloc(&session), "device_session_alloc");
   if (!token.empty()) {
     check(sessionSetParameter(session, QDMI_DEVICE_SESSION_PARAMETER_TOKEN,
-                              token.size(), token.data()),
+                              token.size() + 1, token.data()),
           "device_session_set_parameter(TOKEN)");
   }
   if (!baseUrl.empty()) {
     check(sessionSetParameter(session, QDMI_DEVICE_SESSION_PARAMETER_BASEURL,
-                              baseUrl.size(), baseUrl.data()),
+                              baseUrl.size() + 1, baseUrl.data()),
           "device_session_set_parameter(BASEURL)");
   }
   check(sessionInit(session), "device_session_init");
@@ -253,14 +317,16 @@ int main(int argc, char **argv) {
   QDMI_Device_Job job = nullptr;
   check(createJob(session, &job), "device_session_create_device_job");
 
-  std::printf("Payload format: %d, %zu bytes, %zu shots\n", kPayloadFormat,
-              kPayload.size(), kShotsNum);
-  std::printf("Payload:\n%s\n", kPayload.data());
+  std::printf("Payload type:   %.*s\n", static_cast<int>(payload.name.size()),
+              payload.name.data());
+  std::printf("Payload format: %d, %zu bytes, %zu shots\n", payload.format,
+              payload.payload.size(), kShotsNum);
+  std::printf("Payload:\n%s\n", payload.payload.data());
   check(setJobParameter(job, QDMI_DEVICE_JOB_PARAMETER_PROGRAMFORMAT,
-                        sizeof(kPayloadFormat), &kPayloadFormat),
+                        sizeof(payload.format), &payload.format),
         "job PROGRAMFORMAT parameter");
-  check(setJobParameter(job, QDMI_DEVICE_JOB_PARAMETER_PROGRAM, kPayload.size(),
-                        kPayload.data()),
+  check(setJobParameter(job, QDMI_DEVICE_JOB_PARAMETER_PROGRAM,
+                        payload.payload.size() + 1, payload.payload.data()),
         "job PROGRAM parameter");
   check(setJobParameter(job, QDMI_DEVICE_JOB_PARAMETER_SHOTSNUM,
                         sizeof(kShotsNum), &kShotsNum),
