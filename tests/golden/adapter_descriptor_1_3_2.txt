@@ -1,0 +1,8 @@
+hasQueueLength=0
+devicePropertyQueueLength=-1
+hasQueuePosition=0
+jobPropertyQueuePosition=-1
+hasBatchJobs=1
+programFormatBatchJob=9
+childDeviceHandleKind=SessionParameterOnly
+hasReattachment=0

@@ -1,8 +1,25 @@
 # MQSS Submitter
 
-A C++23 library presenting one stable interface to high-level clients, over a
-low-level C driver interface (QDMI) that changes incompatibly between spec
-versions.
+A C++23 library presenting one stable interface (`Client`, `Driver`,
+`Device`, `Job`, `Result`) to high-level clients, over QDMI — a low-level C
+driver interface that changes incompatibly between Spec Versions (7
+supported, `1.2.0`–`1.3.3`). See [`docs/architecture.md`](docs/architecture.md)
+for how that's done.
+
+## Using this library
+
+See [`docs/usage.md`](docs/usage.md) for a walkthrough — linking the
+library, submitting a Job end-to-end, and targeting different QDMI Spec
+Versions from client code.
+
+- `cmake --build build --target mqss-submitter-probe` builds
+  `mqss-submitter-probe`, a hand-run diagnostic that reports what any QDMI
+  Driver supports. See [`docs/usage.md`](docs/usage.md#probing-a-driver-from-the-command-line).
+
+## Developing this library
+
+See [`docs/adding-a-qdmi-version.md`](docs/adding-a-qdmi-version.md) for the
+checklist to wire in a new QDMI Spec Version.
 
 ## Building
 
@@ -21,6 +38,13 @@ Inside the container (or on a host with the same toolchain installed):
 cmake -S . -B build -G Ninja
 cmake --build build
 ```
+
+The first configure fetches the QDMI headers for all 7 supported Spec
+Versions, plus the real v1.3.3 example driver/device (used as test
+fixtures), directly from GitHub via `FetchContent` — nothing is vendored
+into this repo, so expect the first configure to take a while and require
+network access. A fresh clone needs no separate vendoring step beyond that
+first `cmake -S . -B build`.
 
 ## Testing
 

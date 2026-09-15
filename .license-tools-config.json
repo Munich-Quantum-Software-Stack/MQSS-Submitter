@@ -49,6 +49,7 @@
     "patterns.txt",
     ".*\\.cmake",
     "Dockerfile",
-    "Makefile"
+    "Makefile",
+    "tests/golden/.*"
   ]
 }
