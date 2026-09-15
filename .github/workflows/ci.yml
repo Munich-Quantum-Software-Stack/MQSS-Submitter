@@ -16,12 +16,12 @@ jobs:
 
       - name: Configure
         run: |
-          docker run --rm -v "${{ github.workspace }}":/workspace -w /workspace \
+          docker run --rm --user "$(id -u):$(id -g)" -v "${{ github.workspace }}":/workspace -w /workspace \
             mqss-submitter-dev cmake -S . -B build -G Ninja
 
       - name: Build, test, tidy-check
         run: |
-          docker run --rm -v "${{ github.workspace }}":/workspace -w /workspace \
+          docker run --rm --user "$(id -u):$(id -g)" -v "${{ github.workspace }}":/workspace -w /workspace \
             mqss-submitter-dev cmake --build build --target check
 
   pre-commit:
