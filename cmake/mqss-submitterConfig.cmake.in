@@ -1,0 +1,16 @@
+# Copyright (c) 2026 MQSS Maintainers
+# All rights reserved.
+#
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+# Device.h's public surface reuses mqss.protocol.v1 enums, so mqss::submitter
+# links mqss::mqss publicly -- an installed consumer needs that package too.
+find_dependency(mqss REQUIRED)
+
+include("${CMAKE_CURRENT_LIST_DIR}/mqss-submitterTargets.cmake")
+
+check_required_components(mqss-submitter)

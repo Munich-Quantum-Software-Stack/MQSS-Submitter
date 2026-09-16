@@ -10,7 +10,7 @@ add_library(mqss_submitter_probe_lib STATIC
             Payloads.cpp Probe.cpp ProbeOptions.cpp Report.cpp Verdicts.cpp)
 target_link_libraries(mqss_submitter_probe_lib PUBLIC mqss_submitter mqss::mqss)
 target_include_directories(mqss_submitter_probe_lib
-                           PUBLIC ${CMAKE_SOURCE_DIR}/tools)
+                           PUBLIC ${PROJECT_SOURCE_DIR}/tools)
 target_compile_features(mqss_submitter_probe_lib PUBLIC cxx_std_23)
 
 add_executable(mqss-submitter-probe main.cpp)

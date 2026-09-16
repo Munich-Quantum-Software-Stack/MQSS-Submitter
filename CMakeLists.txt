@@ -7,6 +7,7 @@ cmake_minimum_required(VERSION 3.40)
 
 project(
   mqss-submitter
+  VERSION 0.0.1
   LANGUAGES CXX
   DESCRIPTION
     "MQSS Submitter — one stable interface over versioned QDMI drivers")
@@ -28,11 +29,12 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
       CACHE STRING "Build type" FORCE)
 endif()
 
-list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
+list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 include(FetchQDMI)
 include(FetchMQSSIntegrationDeploymentFramework)
 
 add_subdirectory(src)
+include(cmake/install.cmake)
 
 # tests/ is added before tools/ (tools/device links a Device fixture that
 # tests/CMakeLists.txt's own include(FetchQDMIExampleDriverFixture) also builds
@@ -59,9 +61,9 @@ endif()
 # build instead.
 add_custom_target(
   tidy-check
-  COMMAND find ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src -name "*.cpp"
-          | xargs -r clang-tidy -p ${CMAKE_BINARY_DIR}
-  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  COMMAND find ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/src -name
+          "*.cpp" | xargs -r clang-tidy -p ${CMAKE_BINARY_DIR}
+  WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
   DEPENDS mqss::mqss
   COMMENT "Running clang-tidy")
 

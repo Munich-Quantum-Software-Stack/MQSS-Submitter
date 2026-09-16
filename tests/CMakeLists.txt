@@ -36,15 +36,16 @@ target_link_libraries(
           GTest::gtest_main ${CMAKE_DL_LIBS})
 # See src/CMakeLists.txt: `src/internal/` is never part of the installed public
 # interface, so tests that need it add this include root themselves.
-target_include_directories(mqss_submitter_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(mqss_submitter_tests
+                           PRIVATE ${PROJECT_SOURCE_DIR}/src)
 # SessionAuthTest.cpp's structural check needs the installable public headers'
 # own path, since it scans them to confirm none declares or exposes a `Session`
 # type -- something `src/internal/`'s own include root can't stand in for.
 target_compile_definitions(
   mqss_submitter_tests
   PRIVATE
-    MQSS_SUBMITTER_PUBLIC_INCLUDE_DIR="${CMAKE_SOURCE_DIR}/include/mqss/submitter"
-    MQSS_SUBMITTER_GOLDEN_DIR="${CMAKE_SOURCE_DIR}/tests/golden")
+    MQSS_SUBMITTER_PUBLIC_INCLUDE_DIR="${PROJECT_SOURCE_DIR}/include/mqss/submitter"
+    MQSS_SUBMITTER_GOLDEN_DIR="${PROJECT_SOURCE_DIR}/tests/golden")
 
 # A hand-written, instrumented Driver double (not the real example Driver): see
 # tests/fixtures/InstrumentedDriver.cpp. Built as a real, dlopen-loadable
@@ -107,7 +108,7 @@ endforeach()
 # per-version mapping tables on the same pattern.
 try_compile(
   MQSS_ADAPTER_MAPPING_TABLE_COMPILES_UNDER_NEWER_FILTER SOURCES
-  ${CMAKE_SOURCE_DIR}/tests/AdapterMappingTableFilterCheck.cpp
+  ${PROJECT_SOURCE_DIR}/tests/AdapterMappingTableFilterCheck.cpp
   COMPILE_DEFINITIONS "-DMQSS_FAKE_SPEC_MINOR=2" CXX_STANDARD 23 NO_CACHE)
 if(NOT MQSS_ADAPTER_MAPPING_TABLE_COMPILES_UNDER_NEWER_FILTER)
   message(
@@ -118,7 +119,7 @@ endif()
 
 try_compile(
   MQSS_ADAPTER_MAPPING_TABLE_LEAKS_TO_OLDER_FILTER SOURCES
-  ${CMAKE_SOURCE_DIR}/tests/AdapterMappingTableFilterCheck.cpp
+  ${PROJECT_SOURCE_DIR}/tests/AdapterMappingTableFilterCheck.cpp
   COMPILE_DEFINITIONS "-DMQSS_FAKE_SPEC_MINOR=1" CXX_STANDARD 23 NO_CACHE)
 if(MQSS_ADAPTER_MAPPING_TABLE_LEAKS_TO_OLDER_FILTER)
   message(

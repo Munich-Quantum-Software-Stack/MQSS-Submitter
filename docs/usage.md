@@ -7,9 +7,10 @@ picture of how the pieces fit together, see
 
 ## Linking the library
 
-`mqss_submitter` is a CMake target exposing `include/` as its public
-interface; nothing under `src/internal/` is ever reachable from consuming
-code, and no QDMI header is ever installed or exposed.
+`mqss_submitter` (alias `mqss::submitter`) is a CMake target exposing
+`include/` as its public interface; nothing under `src/internal/` is ever
+reachable from consuming code, and no QDMI header is ever installed or
+exposed. There are three ways to bring it into a consuming build.
 
 If you already vendor the source tree, add it directly:
 
@@ -35,7 +36,21 @@ FetchContent_MakeAvailable(mqss_submitter)
 target_link_libraries(your_target PRIVATE mqss_submitter)
 ```
 
-Two things to budget for on the first configure:
+Or, against an installed `mqss-submitter` package (see
+[Installing `mqss-submitter`](#installing-mqss-submitter) below), consume it
+as a config-file package instead:
+
+```cmake
+find_package(mqss-submitter CONFIG REQUIRED)
+target_link_libraries(your_target PRIVATE mqss::submitter)
+```
+
+`mqss::submitter` also works in the two vendoring modes above -- it is an
+`ALIAS` for the same `mqss_submitter` target, so all three modes share one
+name.
+
+Two things to budget for on the first configure of the vendored or
+`FetchContent` modes:
 
 - `mqss_submitter` fetches the QDMI headers for all 7 supported Spec
   Versions plus the vendored v1.3.3 example Driver used as a test fixture,
@@ -50,6 +65,77 @@ Two things to budget for on the first configure:
 ```cpp
 #include <mqss/submitter/Client.h>
 ```
+
+## Build-time options
+
+These are plain `option()`s read once, when `mqss-submitter`'s own
+`CMakeLists.txt` first runs -- set them as cache variables (`-D<name>=<value>`
+on the command line, or `set(<name> <value> CACHE BOOL "" FORCE)`) _before_
+your `add_subdirectory`/`FetchContent_MakeAvailable` call. They have no
+effect against an already-installed package -- an install is a fixed,
+already-built artifact.
+
+| Option                       | Default | Effect                                                                                                                                             |
+| ---------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MQSS_SUBMITTER_BUILD_TESTS` | `ON`    | Builds `mqss_submitter_tests` and fetches GoogleTest plus the vendored v1.3.3 example Driver/Device test fixture. Neither is installed.            |
+| `MQSS_SUBMITTER_BUILD_TOOLS` | `ON`    | Builds `mqss-submitter-probe` and `mqss_submitter_device_check` (see below). Neither is installed by `mqss-submitter`'s own `cmake/install.cmake`. |
+
+A third option, `MQSS_ENABLE_RABBITMQ_TRANSPORT`, belongs to the MQSS
+Integration & Deployment Framework (`mqss::mqss`), not to this library.
+`mqss-submitter`'s own fetch of that framework forces it `OFF` (this library
+only needs `mqss::CircuitFormat`), so it is irrelevant unless _your own_
+project fetches that framework itself under a different `FetchContent` name
+before pulling in `mqss-submitter` -- in that case `mqss-submitter` defers to
+your existing `mqss::mqss` target entirely and whatever transport setting you
+chose for it applies (see [Dependencies](#dependencies) below for what that
+setting requires on the system).
+
+## Installing `mqss-submitter`
+
+Prerequisites: CMake >= 3.40, a C++23 compiler (see [Dependencies](#dependencies)).
+
+```sh
+cmake -S . -B build -G Ninja \
+  -DMQSS_SUBMITTER_BUILD_TESTS=OFF -DMQSS_SUBMITTER_BUILD_TOOLS=OFF
+cmake --build build
+cmake --install build --prefix /path/to/prefix
+```
+
+The MQSS Integration & Deployment Framework is fetched and
+`add_subdirectory`'d into this same build (unless a parent project already
+provides `mqss::mqss` -- see [Build-time options](#build-time-options)
+above), so this one `cmake --install` also installs its targets into the
+same prefix; you do not install it separately.
+
+What ends up under `/path/to/prefix`:
+
+| Path                                                              | Contents                                                                                                                                                                                                     |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `include/mqss/submitter/*.h`                                      | This library's public headers -- the entire consumer-facing surface.                                                                                                                                         |
+| `<libdir>/libmqss_submitter.a`                                    | The static library. Self-contained: every Adapter for all 7 supported QDMI Spec Versions is already compiled in, so nothing further needs linking beyond `mqss::mqss` and the system dynamic-loader library. |
+| `<libdir>/cmake/mqss-submitter/mqss-submitterConfig.cmake`        | `find_package(mqss-submitter CONFIG)`'s entry point; also `find_dependency(mqss)`s the framework.                                                                                                            |
+| `<libdir>/cmake/mqss-submitter/mqss-submitterConfigVersion.cmake` | Version compatibility check (`SameMajorVersion`).                                                                                                                                                            |
+| `<libdir>/cmake/mqss-submitter/mqss-submitterTargets*.cmake`      | The exported `mqss::submitter` imported target.                                                                                                                                                              |
+| `include/mqss/...`, `<libdir>/cmake/mqss/...`                     | The MQSS Integration & Deployment Framework's own headers and package, installed alongside as described above.                                                                                               |
+
+(`<libdir>` is `CMAKE_INSTALL_LIBDIR`, typically `lib`.)
+
+To consume the result from elsewhere, point `CMAKE_PREFIX_PATH` (or
+`mqss-submitter_DIR`/`mqss_DIR` individually) at that prefix, then use the
+`find_package` snippet under [Linking the library](#linking-the-library)
+above.
+
+## Dependencies
+
+| Dependency                                             | Fetched automatically?                                                                                                                                                                                                                                                    | Installed alongside `mqss-submitter`?   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| QDMI headers (all 7 supported Spec Versions)           | Yes, via `FetchContent` on first configure. Header-only, build-time only.                                                                                                                                                                                                 | No -- never installed or exposed.       |
+| v1.3.3 example Driver/Device (test fixture)            | Yes, via `FetchContent`, only when `MQSS_SUBMITTER_BUILD_TESTS=ON`.                                                                                                                                                                                                       | No.                                     |
+| GoogleTest                                             | Yes, via `FetchContent`, only when `MQSS_SUBMITTER_BUILD_TESTS=ON`.                                                                                                                                                                                                       | No.                                     |
+| MQSS Integration & Deployment Framework (`mqss::mqss`) | Yes, via `FetchContent`, unless a parent project already provides `mqss::mqss` under its own `FetchContent` name (deferred to instead).                                                                                                                                   | Yes -- into the same prefix, see above. |
+| Protobuf                                               | No -- must already be on the system (development package); required by the Framework's own `find_package(Protobuf REQUIRED)`.                                                                                                                                             | N/A (system dependency).                |
+| Boost + a RabbitMQ client library                      | No -- only needed if the Framework's `MQSS_ENABLE_RABBITMQ_TRANSPORT` is left `ON`, which `mqss-submitter`'s own fetch never does (see [Build-time options](#build-time-options)). Only relevant if your own project fetches the Framework itself with that transport on. | N/A (system dependency).                |
+| A C++23 compiler, CMake >= 3.40                        | No -- must already be on the system.                                                                                                                                                                                                                                      | N/A (system dependency).                |
 
 `Client`, `Driver`, `Device`, `Job`, `Error` and `Capability` are the entire
 public surface; a consumer never sees which of the 7 supported QDMI Spec
