@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <expected>
 #include <filesystem>
 #include <internal/AdapterDescriptor.h>
@@ -20,12 +21,27 @@
 
 namespace mqss::submitter::internal {
 
-/// @brief One Device a loaded Driver reported, discovered once at load time.
-/// `rawDevice` is the opaque `QDMI_Device` handle, retained for later tasks
-/// (07+) to query further properties through; this task only needs `name`.
+/// @brief One Device a loaded Driver reported in
+/// `QDMI_SESSION_PROPERTY_DEVICES`, discovered once at load time, together
+/// with what load-time child discovery decided for it (see
+/// `ChildDiscovery.h`). Records never hold a public `Device`:
+/// `Device::children()` builds handles on demand, so no ownership cycle
+/// forms.
 struct DriverDeviceRecord {
+  /// @brief The opaque `QDMI_Device` handle.
   void *rawDevice;
+  /// @brief `QDMI_DEVICE_PROPERTY_NAME`; empty if the query failed.
   std::string name;
+  /// @brief The index of this Device's Parent Device in `devices()`, if an
+  /// accepted child list claims it.
+  std::optional<std::size_t> parent;
+  /// @brief The indices of this Device's Child Devices in `devices()`, in
+  /// the Driver's `CHILDDEVICES` order.
+  std::vector<std::size_t> children;
+  /// @brief Why this Device's child list is unusable, if it is.
+  std::optional<Error> childrenError;
+  /// Whether this Device definitively accepts the batch format.
+  std::optional<bool> batchJobs;
 };
 
 /// @brief Resolved `QDMI_device_query_device_property`'s signature shape,
@@ -97,8 +113,8 @@ using RawSessionRetrieveJobByIdFn = int (*)(void *device, const char *jobId,
 
 /// @brief The real, shared control block behind a loaded QDMI Driver
 /// (`Driver.h` forward-declares this; never in a public header). Owns the
-/// `dlopen` handle and the Driver's single QDMI_Session, and
-/// performs unload sequence -- `QDMI_session_free`, then
+/// `dlopen` handle and the Driver's single QDMI_Session, and performs the
+/// unload sequence -- `QDMI_session_free`, then
 /// `QDMI_driver_shutdown` if present, then `dlclose` -- exactly once, when
 /// the last handle sharing this control block is destroyed.
 class DriverImpl {
@@ -133,6 +149,15 @@ public:
   [[nodiscard]] const std::vector<DriverDeviceRecord> &devices() const {
     return devices_;
   }
+
+  /// @brief Returns the first record whose `rawDevice` is `rawDevice`.
+  /// @param rawDevice An opaque `QDMI_Device` handle.
+  /// @return The record, or `nullptr` if this Driver never reported it.
+  [[nodiscard]] const DriverDeviceRecord *
+  findRecord(const void *rawDevice) const;
+
+  /// Stores a definitive batch-format answer for a reported Device.
+  void storeBatchJobs(const void *rawDevice, bool accepted);
 
   /// @brief Returns the Spec Version this Driver was matched against.
   /// @return The matched Spec Version.
@@ -235,8 +260,8 @@ private:
   void *libraryHandle_;
   void *session_;
   void (*sessionFree_)(void *session);
-  /// @brief `nullptr` if the Driver does not export the convention:
-  /// its absence is recorded, never fatal.
+  /// @brief `QDMI_driver_shutdown`, or `nullptr` if the Driver does not
+  /// export it; its absence is never fatal.
   int (*driverShutdown_)();
   SpecVersion version_;
   AdapterDescriptor descriptor_;

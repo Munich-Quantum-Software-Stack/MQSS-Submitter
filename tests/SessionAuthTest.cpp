@@ -5,16 +5,15 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
-// The six QDMI session parameters, settable through
-// `Client::openDevice`'s `options`, never leaked, and never exposed through
-// a public `Session` type. The per-parameter passthrough tests
-// use the instrumented fake Driver (tests/fixtures/InstrumentedDriver.cpp)
-// as a spy: the real example Driver only ever accepts TOKEN and refuses
-// every other session parameter with QDMI_ERROR_NOTSUPPORTED, so it cannot
-// itself confirm the correct enumerator reached
-// QDMI_session_set_parameter -- but that same real-Driver refusal is
-// exactly what the "unsupported parameter" and credential-leak tests need,
-// so those two use the real Driver instead.
+// The six QDMI session parameters: settable through `Client::openDevice`'s
+// `SessionConfig`, never leaked, and never exposed through a public `Session`
+// type. The per-parameter passthrough tests use the InstrumentedDriver double
+// (tests/fixtures/InstrumentedDriver.cpp) as a spy: the real example Driver
+// accepts only TOKEN and refuses every other session parameter with
+// QDMI_ERROR_NOTSUPPORTED, so it cannot confirm which enumerator reached
+// QDMI_session_set_parameter. That same refusal is exactly what the
+// "unsupported parameter" and credential-leak tests need, so those two use
+// the real Driver instead.
 
 #include "fixtures/ScopedQdmiConf.h"
 
@@ -53,8 +52,9 @@ constexpr std::size_t kPasswordIndex = 4;
 constexpr std::size_t kProjectIdIndex = 5;
 
 // Layout-compatible mirror of InstrumentedDriver.cpp's private
-// `SessionParameterSlot`, read across the dlopen boundary the same way
-// DriverImplTest.cpp already mirrors that fixture's `Counters`.
+// `SessionParameterSlot`, read across the dlopen boundary. Unlike the
+// fixture's counters, it is not in InstrumentedScenario.h, so this copy must
+// match the fixture's field order by hand.
 struct SessionParameterSlot {
   bool wasSet;
   std::array<char, 256> value;

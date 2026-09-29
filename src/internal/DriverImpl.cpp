@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
+#include <algorithm>
 #include <cstddef>
 #include <dlfcn.h>
 #include <expected>
@@ -12,6 +13,8 @@
 #include <format>
 #include <internal/AdapterDescriptor.h>
 #include <internal/Bootstrap.h>
+#include <internal/ChildDiscovery.h>
+#include <internal/DeviceProperties.h>
 #include <internal/DriverImpl.h>
 #include <internal/SupportedAdapters.h>
 #include <memory>
@@ -22,6 +25,7 @@
 #include <string_view>
 #include <system_error>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace mqss::submitter::internal {
@@ -43,17 +47,17 @@ using DeviceQueryDevicePropertyFn = int (*)(RawDevice, int, std::size_t, void *,
 constexpr int SessionPropertyDevices = 0;
 constexpr int DevicePropertyName = 0;
 
-// Process-wide, keyed by canonical path, so the same Driver library
-// is never dlopen'd/session-initialized twice while a handle derived from an
-// earlier load is still alive. A `weak_ptr` so an unloaded Driver's entry
-// naturally goes stale rather than pinning it alive (v1 is
-// single-threaded, so a plain, unsynchronized map is sufficient).
+// Process-wide, keyed by canonical path, so the same Driver library is never
+// dlopen'd/session-initialized twice while a handle derived from an earlier
+// load is still alive. Holds `weak_ptr`s so an unloaded Driver's entry goes
+// stale rather than pinning it alive. This library is single-threaded, so a
+// plain, unsynchronized map is sufficient.
 std::unordered_map<std::string, std::weak_ptr<DriverImpl>> &driverCache() {
   static std::unordered_map<std::string, std::weak_ptr<DriverImpl>> cache;
   return cache;
 }
 
-std::vector<DriverDeviceRecord>
+std::expected<std::vector<DriverDeviceRecord>, Error>
 enumerateDevices(void *session, void *sessionQuerySessionPropertyRaw,
                  void *deviceQueryDevicePropertyRaw) {
   // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast) -- these are
@@ -67,25 +71,57 @@ enumerateDevices(void *session, void *sessionQuerySessionPropertyRaw,
           deviceQueryDevicePropertyRaw);
   // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
 
-  std::size_t deviceBytes = 0;
-  sessionQuerySessionProperty(session, SessionPropertyDevices, 0, nullptr,
-                              &deviceBytes);
-  std::vector<RawDevice> rawDevices(deviceBytes / sizeof(RawDevice));
-  sessionQuerySessionProperty(session, SessionPropertyDevices, deviceBytes,
-                              static_cast<void *>(rawDevices.data()), nullptr);
+  const PropertyInvoke devicesInvoke = [&](std::size_t size, void *value,
+                                           std::size_t *sizeRet) {
+    return sessionQuerySessionProperty(session, SessionPropertyDevices, size,
+                                       value, sizeRet);
+  };
+  auto rawDevices = readCheckedList<RawDevice>(devicesInvoke);
+  if (!rawDevices) {
+    return std::unexpected(
+        errorForListRead(rawDevices.error(), "session Devices"));
+  }
 
   std::vector<DriverDeviceRecord> devices;
-  devices.reserve(rawDevices.size());
-  for (RawDevice raw : rawDevices) {
-    std::size_t nameBytes = 0;
-    deviceQueryDeviceProperty(raw, DevicePropertyName, 0, nullptr, &nameBytes);
-    std::string name(nameBytes > 0 ? nameBytes - 1 : 0, '\0');
-    deviceQueryDeviceProperty(raw, DevicePropertyName, nameBytes, name.data(),
-                              nullptr);
-    devices.push_back(
-        DriverDeviceRecord{.rawDevice = raw, .name = std::move(name)});
+  devices.reserve(rawDevices->size());
+  for (RawDevice raw : *rawDevices) {
+    const PropertyInvoke nameInvoke = [&](std::size_t size, void *value,
+                                          std::size_t *sizeRet) {
+      return deviceQueryDeviceProperty(raw, DevicePropertyName, size, value,
+                                       sizeRet);
+    };
+    // A failing NAME query leaves the name empty rather than failing the load.
+    auto name = queryStringProperty(nameInvoke, "device name");
+    devices.push_back(DriverDeviceRecord{
+        .rawDevice = raw, .name = name ? std::move(*name) : std::string{}});
   }
   return devices;
+}
+
+// Runs load-time child discovery (see ChildDiscovery.h) over `records` and
+// stores the outcome in them. No outcome fails the load.
+void linkChildDevices(std::vector<DriverDeviceRecord> &records,
+                      int childDevicesProperty,
+                      RawDeviceQueryPropertyFn deviceQueryDeviceProperty) {
+  std::vector<void *> handles;
+  handles.reserve(records.size());
+  for (const auto &record : records) {
+    handles.push_back(record.rawDevice);
+  }
+  const ReadChildrenFn readChildren = [&](std::size_t index) {
+    const PropertyInvoke invoke = [&](std::size_t size, void *value,
+                                      std::size_t *sizeRet) {
+      return deviceQueryDeviceProperty(handles[index], childDevicesProperty,
+                                       size, value, sizeRet);
+    };
+    return readCheckedList<void *>(invoke);
+  };
+  auto links = discoverChildren(handles, readChildren);
+  for (std::size_t index = 0; index < records.size(); ++index) {
+    records[index].parent = links[index].parent;
+    records[index].children = std::move(links[index].children);
+    records[index].childrenError = std::move(links[index].childrenError);
+  }
 }
 
 std::string cacheKeyFor(const std::filesystem::path &path) {
@@ -163,8 +199,8 @@ DriverImpl::DriverImpl(
       sessionRetrieveJobById_(sessionRetrieveJobById) {}
 
 DriverImpl::~DriverImpl() {
-  // Session_free, then shutdown-if-present, then dlclose -- in that
-  // exact order.
+  // QDMI_session_free, then QDMI_driver_shutdown if present, then dlclose,
+  // in that exact order.
   sessionFree_(session_);
   if (driverShutdown_ != nullptr) {
     driverShutdown_();
@@ -176,7 +212,17 @@ std::expected<std::shared_ptr<DriverImpl>, Error>
 DriverImpl::load(const std::filesystem::path &path,
                  std::optional<SpecVersion> assertedVersion,
                  const SessionParameters &sessionParameters) {
-  if (!std::filesystem::exists(path)) {
+  // The error_code overload: the throwing one would let a filesystem_error
+  // (a symlink loop, an unreadable directory) cross the public boundary.
+  std::error_code existsError;
+  const bool found = std::filesystem::exists(path, existsError);
+  if (existsError) {
+    return std::unexpected(
+        Error{ErrorCode::LibNotFound,
+              std::format("driver library not accessible: {} ({})",
+                          path.string(), existsError.message())});
+  }
+  if (!found) {
     return std::unexpected(Error{ErrorCode::LibNotFound,
                                  "driver library not found: " + path.string()});
   }
@@ -204,9 +250,9 @@ DriverImpl::load(const std::filesystem::path &path,
     return dlsym(handle, std::string(name).c_str()); // NOLINT
   };
 
-  // Not part of the QDMI Spec, but the real vendored
-  // example Driver requires it to run before any session call can see any
-  // Devices at all -- it is what actually reads $QDMI_CONF.
+  // Not part of the QDMI Spec, but the real vendored example Driver requires
+  // it to run before any session call can see any Devices at all -- it is
+  // what actually reads $QDMI_CONF.
   void *driverInitRaw = resolve("QDMI_driver_init");
   if (driverInitRaw != nullptr) {
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
@@ -243,9 +289,8 @@ DriverImpl::load(const std::filesystem::path &path,
     return std::unexpected(descriptorResult.error());
   }
 
-  // Outside the frozen bootstrap
-  // subset: resolved here, once, and reused by every later Device/Site/
-  // Operation property accessor without re-resolving it.
+  // Outside the frozen bootstrap subset: resolved here, once, and reused by
+  // every later Device/Site/Operation property accessor.
   const auto failMandatedSymbol =
       [&](std::string_view symbol) -> std::unexpected<Error> {
     return std::unexpected(
@@ -298,14 +343,17 @@ DriverImpl::load(const std::filesystem::path &path,
   if (jobGetResultsRaw == nullptr) {
     return failMandatedSymbol("QDMI_job_get_results");
   }
-  // 1.3.3-only: resolved best-effort, never fails load when
-  // absent -- callers gate on `version()` before ever dereferencing this,
-  // the same pattern `queuePosition()`/`queueLength()` already use.
+  // 1.3.3+: resolved best-effort and never fails the load when absent.
+  // Callers check both `descriptor().hasReattachment` and that this is
+  // non-null before calling it.
   void *sessionRetrieveJobByIdRaw = resolve("QDMI_session_retrieve_job_by_id");
 
   auto devices = enumerateDevices(bootstrapResult->session,
                                   bootstrapResult->sessionQuerySessionProperty,
                                   bootstrapResult->deviceQueryDeviceProperty);
+  if (!devices) {
+    return std::unexpected(devices.error());
+  }
 
   // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast)
   const auto deviceQueryDeviceProperty =
@@ -332,18 +380,40 @@ DriverImpl::load(const std::filesystem::path &path,
   const auto sessionRetrieveJobById =
       reinterpret_cast<RawSessionRetrieveJobByIdFn>(sessionRetrieveJobByIdRaw);
   // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
+  if (descriptorResult->hasChildDevices) {
+    linkChildDevices(*devices, descriptorResult->devicePropertyChildDevices,
+                     deviceQueryDeviceProperty);
+  }
 
-  // NOLINTNEXTLINE(modernize-make-shared) -- the constructor is private.
-  auto impl = std::shared_ptr<DriverImpl>(new DriverImpl(
+  // The DriverImpl owns the cleanup from here on, so the guard is disarmed
+  // before the shared_ptr allocates its control block: if that allocation
+  // throws, the unique_ptr still holds the DriverImpl and cleans up once.
+  // NOLINTNEXTLINE(modernize-make-unique) -- the constructor is private.
+  auto owned = std::unique_ptr<DriverImpl>(new DriverImpl(
       handle, bootstrapResult->session, bootstrapResult->sessionFree,
       driverShutdown, bootstrapResult->version, *descriptorResult,
-      std::move(devices), deviceQueryDeviceProperty,
+      std::move(*devices), deviceQueryDeviceProperty,
       deviceQueryOperationProperty, deviceQuerySiteProperty, deviceCreateJob,
       jobSetParameter, jobQueryProperty, jobSubmit, jobCancel, jobCheck,
       jobWait, jobFree, jobGetResults, sessionRetrieveJobById));
   guard.disarm();
+  auto impl = std::shared_ptr<DriverImpl>(std::move(owned));
   cache[cacheKey] = impl;
   return impl;
+}
+
+const DriverDeviceRecord *DriverImpl::findRecord(const void *rawDevice) const {
+  const auto found =
+      std::ranges::find(devices_, rawDevice, &DriverDeviceRecord::rawDevice);
+  return found == devices_.end() ? nullptr : &*found;
+}
+
+void DriverImpl::storeBatchJobs(const void *rawDevice, bool accepted) {
+  const auto found =
+      std::ranges::find(devices_, rawDevice, &DriverDeviceRecord::rawDevice);
+  if (found != devices_.end()) {
+    found->batchJobs = accepted;
+  }
 }
 
 } // namespace mqss::submitter::internal

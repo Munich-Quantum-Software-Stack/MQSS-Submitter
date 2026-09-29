@@ -15,6 +15,10 @@ std::vector<Device> Driver::devices() const {
   std::vector<Device> result;
   result.reserve(impl_->devices().size());
   for (const auto &record : impl_->devices()) {
+    // Child Devices are reached through their Parent Device's children().
+    if (record.parent.has_value()) {
+      continue;
+    }
     // Driver::devices() enumerates generically -- no caller-supplied Device
     // ID applies here, so it defaults to the Device name.
     result.push_back(

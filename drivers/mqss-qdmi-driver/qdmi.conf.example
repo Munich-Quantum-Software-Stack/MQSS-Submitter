@@ -1,0 +1,32 @@
+# Copyright (c) 2026 MQSS Maintainers
+# All rights reserved.
+#
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+# mqss-qdmi-driver configuration -- an example. Every line is a comment, so
+# this file configures no device as it stands. Copy it to qdmi.conf in this
+# directory, or point $QDMI_CONF at a copy, and add your device lines.
+#
+# One configured device per line:
+#
+#   <library> <prefix> [KEY=value ...]
+#
+# - <library> is passed to dlopen unchanged. Use absolute paths.
+# - <prefix> is the device library's function prefix:
+#   <prefix>_QDMI_device_session_alloc, and so on.
+# - Allowed keys: TOKEN, BASEURL, CUSTOM1 ... CUSTOM5. A value is everything
+#   after the field's first '=', so it may contain '=' itself. There is no
+#   quoting, and every value reaches the device as a string.
+# - Fields are separated by spaces or tabs. A line starting with '#' is a
+#   comment; a comment cannot follow fields on the same line.
+# - A non-empty TOKEN set on the client session wins over the TOKEN here.
+# - This file may hold tokens: protect it. The Driver does not check its
+#   permissions.
+#
+# Every device library must implement the same QDMI Spec Version as the Driver
+# binary that reads this file (libmqss_qdmi_driver_v1_3_2.so or
+# libmqss_qdmi_driver_v1_3_3.so). With more than one device line, the
+# devices' Job IDs must be unique across all of them.
+#
+# /opt/qpu/lib/libmc_device.so      MC      TOKEN=YWJjMTIs== BASEURL=https://qpu.example/api
+# /opt/sim/lib/libsim_device.so     SIM

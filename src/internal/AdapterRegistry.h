@@ -19,9 +19,8 @@ namespace mqss::submitter::internal {
 
 /// @brief One registry entry: binds a single, exactly-matched SpecVersion to
 /// whatever Descriptor its `AdapterTraits` specialization produced. Two
-/// entries may carry an identical Descriptor -- that's "one
-/// traits specialization, several registry entries" shared-header-family
-/// economy, not a bug.
+/// entries may carry identical Descriptors: Spec Versions with
+/// byte-identical headers share one traits base but keep separate entries.
 template <typename Descriptor> struct AdapterRegistryEntry {
   SpecVersion version;
   Descriptor descriptor;

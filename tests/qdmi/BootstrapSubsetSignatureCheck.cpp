@@ -7,10 +7,10 @@
 
 // Compiled once per supported Spec Version (see tests/CMakeLists.txt), each
 // time against that version's own vendored `qdmi/client.h`.
-// The frozen bootstrap subset's signature identity across all 7 versions
-// "the single largest correctness risk in the design"; this file is the
-// artifact that turns a future divergence into a build failure here rather
-// than a crash inside vendor code.
+// Version detection calls the frozen bootstrap subset before it knows the
+// Driver's Spec Version, so those five signatures must be identical in every
+// supported version. This file turns a divergence into a build failure here
+// rather than a crash inside vendor code.
 
 #include <cstddef>
 #include <qdmi/client.h>

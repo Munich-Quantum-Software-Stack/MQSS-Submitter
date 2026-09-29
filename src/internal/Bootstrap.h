@@ -56,9 +56,8 @@ struct BootstrapResult {
 /// `QDMI_session_init` → `QDMI_session_query_session_property(DEVICES)` →
 /// `QDMI_device_query_device_property(LIBRARYVERSION)`, parses the result
 /// strictly as semver, and matches it exactly against
-/// `SupportedSpecVersions`. The empty token is a minimal default, not
-/// credential support: some real Drivers refuse
-/// `QDMI_session_init` outright unless a token -- possibly empty -- was set
+/// `SupportedSpecVersions`. A token is always set, even an empty one,
+/// because some real Drivers refuse `QDMI_session_init` unless one was set
 /// first.
 /// @param resolve Resolves a mandated symbol's name to its address.
 /// @param assertedVersion An optional caller-supplied version to assert

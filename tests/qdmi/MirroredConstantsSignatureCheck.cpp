@@ -17,7 +17,7 @@
 //
 // Deliberately excluded (verified elsewhere instead, see
 // docs/adding-a-qdmi-version.md):
-//   - Genuinely version-gated enumerators, already static_assert'd in their
+//   - Version-gated enumerators, already static_assert'd in their
 //     own src/internal/adapters/AdapterDescriptor_X_Y_Z.cpp (e.g.
 //     QDMI_PROGRAM_FORMAT_BATCHJOB, QDMI_DEVICE_PROPERTY_CHILDDEVICES/
 //     QUEUELENGTH, QDMI_JOB_PROPERTY_QUEUEPOSITION).
@@ -41,10 +41,10 @@ static_assert(QDMI_JOB_PROPERTY_ID == 0);
 static_assert(QDMI_JOB_PROPERTY_PROGRAMFORMAT == 1);
 static_assert(QDMI_JOB_PROPERTY_PROGRAM == 2);
 static_assert(QDMI_JOB_PROPERTY_SHOTSNUM == 3);
-// Job.cpp's comment claims QDMI_JOB_STATUS_T is declared in exactly the same
-// order as `JobStatus` (Created=0..Canceled=5) plus FAILED=6; only CREATED's
-// value is used (as an arithmetic base), but the whole claimed ordering is
-// verified here since that is what the comment actually asserts.
+// Job.cpp casts QDMI_JOB_STATUS_T straight to `JobStatus`, relying on both
+// being declared in exactly the same order (Created=0..Failed=6); only
+// CREATED's and FAILED's values are used (as the accepted range), but the
+// whole ordering is verified here since the cast depends on it.
 static_assert(QDMI_JOB_STATUS_CREATED == 0);
 static_assert(QDMI_JOB_STATUS_SUBMITTED == 1);
 static_assert(QDMI_JOB_STATUS_QUEUED == 2);
@@ -98,6 +98,24 @@ static_assert(QDMI_DEVICE_PROPERTY_NEEDSCALIBRATION == 8);
 static_assert(QDMI_DEVICE_PROPERTY_PULSESUPPORT == 9);
 static_assert(QDMI_DEVICE_PROPERTY_MINATOMDISTANCE == 14);
 static_assert(QDMI_DEVICE_PROPERTY_SUPPORTEDPROGRAMFORMATS == 15);
+
+// Mirrors src/Device.cpp's QdmiDeviceStatus{Offline,Calibration} and
+// QdmiPulseSupportLevel{None,SiteAndChannel}. status() adds one to cast onto
+// `BackendStatus`, pulseSupportLevel() casts straight to `PulseSupportLevel`;
+// only the endpoints are used (as the accepted range), but the whole ordering
+// is verified here since both casts depend on it. QDMI_DEVICE_STATUS_MAX
+// pins CALIBRATION as the last status, so a new one fails here first.
+static_assert(QDMI_DEVICE_STATUS_OFFLINE == 0);
+static_assert(QDMI_DEVICE_STATUS_IDLE == 1);
+static_assert(QDMI_DEVICE_STATUS_BUSY == 2);
+static_assert(QDMI_DEVICE_STATUS_ERROR == 3);
+static_assert(QDMI_DEVICE_STATUS_MAINTENANCE == 4);
+static_assert(QDMI_DEVICE_STATUS_CALIBRATION == 5);
+static_assert(QDMI_DEVICE_STATUS_MAX == 6);
+static_assert(QDMI_DEVICE_PULSE_SUPPORT_LEVEL_NONE == 0);
+static_assert(QDMI_DEVICE_PULSE_SUPPORT_LEVEL_SITE == 1);
+static_assert(QDMI_DEVICE_PULSE_SUPPORT_LEVEL_CHANNEL == 2);
+static_assert(QDMI_DEVICE_PULSE_SUPPORT_LEVEL_SITEANDCHANNEL == 3);
 
 // Mirrors src/internal/DriverImpl.cpp's SessionPropertyDevices/
 // DevicePropertyName.

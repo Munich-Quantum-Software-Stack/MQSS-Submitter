@@ -8,8 +8,7 @@ include(CMakePackageConfigHelpers)
 
 # EXPORT_NAME (not the real target name, mqss_submitter) is what the NAMESPACE
 # below prefixes, so the installed, imported target is mqss::submitter -- the
-# same name docs/usage.md already uses for this library, and the same one the
-# in-tree ALIAS in src/CMakeLists.txt exposes.
+# same name the in-tree ALIAS in src/CMakeLists.txt exposes.
 set_target_properties(mqss_submitter PROPERTIES EXPORT_NAME submitter)
 
 install(
@@ -19,8 +18,8 @@ install(
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
-# Only include/ -- never src/internal/, never a QDMI header -- matches the
-# public/internal header split described in CLAUDE.md.
+# Only include/ is installed -- never src/internal/, never a QDMI header -- so
+# no installed header can reach QDMI.
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
 install(

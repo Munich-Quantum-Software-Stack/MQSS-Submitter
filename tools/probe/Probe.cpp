@@ -19,6 +19,7 @@
 #include <mqss/submitter/Client.h>
 #include <mqss/submitter/Device.h>
 #include <mqss/submitter/Driver.h>
+#include <mqss/submitter/Error.h>
 #include <mqss/submitter/Job.h>
 #include <mqss/submitter/Operation.h>
 #include <mqss/submitter/Site.h>
@@ -68,6 +69,31 @@ std::string capabilityName(const Capability capability) {
   return "Unknown";
 }
 
+std::string capabilityDetail(const Capability capability, bool supported) {
+  if (capability == Capability::BatchJobs) {
+    return supported ? "Device accepts the batch format"
+                     : "Device refuses the batch format, or Spec Version "
+                       "lacks it";
+  }
+  return supported ? "available on this Spec Version"
+                   : "absent on this Spec Version";
+}
+
+std::string workflowName(std::optional<Workflow> workflow) {
+  if (!workflow.has_value()) {
+    return "no workflow";
+  }
+  switch (*workflow) {
+  case Workflow::Standalone:
+    return "Standalone";
+  case Workflow::ChildStandalone:
+    return "ChildStandalone";
+  case Workflow::ChildBatch:
+    return "ChildBatch";
+  }
+  return "Unknown";
+}
+
 std::string fromJobStatus(const JobStatus status) {
   switch (status) {
   case JobStatus::Created:
@@ -82,6 +108,8 @@ std::string fromJobStatus(const JobStatus status) {
     return "Done";
   case JobStatus::Canceled:
     return "Canceled";
+  case JobStatus::Failed:
+    return "Failed";
   }
   return "Unknown";
 }
@@ -133,8 +161,8 @@ void appendSkippedResultRows(Section &section, std::string_view prerequisite) {
   }
 }
 
-// Builds a Job carrying the probe's Payload and shot count, recording each
-// step. Returns the Job only when every step succeeded.
+// Tries each setup step and submission, recording every result even if a
+// setter fails. Returns the Job only when creation and submission succeed.
 std::optional<Job> buildJob(Device &device, const ProbeOptions &options,
                             const SelectedPayload &payload,
                             const std::string &callPrefix, Section &section) {
@@ -142,12 +170,11 @@ std::optional<Job> buildJob(Device &device, const ProbeOptions &options,
   section.rows.push_back(rowFrom(callPrefix + "Device::createJob()", job,
                                  [](const Job &) { return "created"; }));
   if (!job.has_value()) {
-    section.rows.push_back(
-        blockedRow(callPrefix + "Job::setPayload()", "Device::createJob()"));
-    section.rows.push_back(
-        blockedRow(callPrefix + "Job::setNumShots()", "Device::createJob()"));
-    section.rows.push_back(
-        blockedRow(callPrefix + "Job::submit()", "Device::createJob()"));
+    for (const char *call :
+         {"Job::setPayload()", "Job::setNumShots()", "Job::submit()"}) {
+      section.rows.push_back(
+          blockedRow(callPrefix + call, "Device::createJob()"));
+    }
     return std::nullopt;
   }
 
@@ -162,8 +189,15 @@ std::optional<Job> buildJob(Device &device, const ProbeOptions &options,
                   std::to_string(options.shotCount) + " shots"));
 
   const auto submitted = job->submit();
-  section.rows.push_back(
-      rowFromVoid(callPrefix + "Job::submit()", submitted, "accepted"));
+  if (!payloadSet.has_value() && !submitted.has_value() &&
+      submitted.error().code() == ErrorCode::BadState) {
+    section.rows.push_back(skippedRow(callPrefix + "Job::submit()",
+                                      "blocked by the library: Payload not "
+                                      "set"));
+  } else {
+    section.rows.push_back(
+        rowFromVoid(callPrefix + "Job::submit()", submitted, "accepted"));
+  }
   if (!submitted.has_value()) {
     return std::nullopt;
   }
@@ -286,8 +320,7 @@ void appendDeviceProperties(Device &device, const ProbeOptions &options,
         .call =
             "Device::supports(Capability::" + capabilityName(capability) + ")",
         .verdict = supported ? Verdict::Supported : Verdict::Unsupported,
-        .detail = supported ? "available on this Spec Version"
-                            : "absent on this Spec Version"});
+        .detail = capabilityDetail(capability, supported)});
   }
 
   appendCustomPropertyRows(device, options, section);
@@ -375,6 +408,31 @@ void appendSiteAndOperationRows(Device &device, Section &section) {
                                  formatScaled<Dimension::Speed>));
 }
 
+void appendAutoRows(const Device &device, const ProbeOptions &options,
+                    const SelectedPayload &payload, Section &section) {
+  auto job = device.submitJob(JobRequest{.format = payload.format,
+                                         .payload = payload.bytes,
+                                         .numShots = options.shotCount});
+  section.rows.push_back(
+      rowFrom("Device::submitJob(Auto)", job, [](const Job &submitted) {
+        return "ran as " + workflowName(submitted.workflow());
+      }));
+  if (!job.has_value()) {
+    section.rows.push_back(
+        blockedRow("[auto] Job::wait()", "Device::submitJob(Auto)"));
+    return;
+  }
+  const auto waited = job->wait(options.timeout);
+  section.rows.push_back(rowFrom("[auto] Job::wait()", waited, fromJobStatus));
+  const bool finished = waited.has_value() && (*waited == JobStatus::Done ||
+                                               *waited == JobStatus::Canceled ||
+                                               *waited == JobStatus::Failed);
+  if (!finished) {
+    section.rows.push_back(
+        rowFromVoid("[auto] Job::cancel()", job->cancel(), "cancelled"));
+  }
+}
+
 void appendJobRows(Device &device, const ProbeOptions &options,
                    Section &section) {
   const auto formats = device.supportedPayloadFormats();
@@ -390,8 +448,8 @@ void appendJobRows(Device &device, const ProbeOptions &options,
          {"Device::createJob()", "Job::setPayload()", "Job::setNumShots()",
           "Job::submit()", "Job::id()", "Job::status()", "Job::wait()",
           "Job::queuePosition()", "Job::payloadFormat()", "Job::payload()",
-          "Job::numShots()", "Device::retrieveJob()",
-          "Device::createBatchJob()", "Job::cancel()"}) {
+          "Job::numShots()", "Device::retrieveJob()", "Device::submitJob(Auto)",
+          "[auto] Job::wait()", "Device::createBatchJob()", "Job::cancel()"}) {
       section.rows.push_back(skippedRow(std::string(call), reason));
     }
     appendSkippedResultRows(section, "a Payload could not be selected");
@@ -451,10 +509,13 @@ void appendJobRows(Device &device, const ProbeOptions &options,
     }
   }
 
+  appendAutoRows(device, options, *payload, section);
+
   if (!device.supports(Capability::BatchJobs)) {
     section.rows.push_back(
         skippedRow("Device::createBatchJob()",
-                   "Capability::BatchJobs is absent on this Spec Version"));
+                   "Device refuses the batch format, or Spec Version lacks "
+                   "it"));
   } else {
     section.rows.push_back(rowFrom("Device::createBatchJob()",
                                    device.createBatchJob({}),

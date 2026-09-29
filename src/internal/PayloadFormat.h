@@ -15,9 +15,9 @@ namespace mqss::submitter::internal {
 /// @brief Maps a raw `QDMI_PROGRAM_FORMAT_T` value to its `messages.proto`
 /// counterpart. Not a uniform offset: `CircuitFormat` has one
 /// extra enumerator (`CIRCUIT_FORMAT_QIR`) QDMI does not, so the two enums
-/// diverge after QASM3. An entry this build does not recognize (a future
-/// Spec's new enumerator, or a deliberately bogus value) maps to
-/// `CIRCUIT_FORMAT_UNSPECIFIED` -- "Unknown", never a dropped entry.
+/// diverge after QASM3. A value this build does not recognize (a newer
+/// Spec Version's enumerator, or an invalid value) maps to
+/// `CIRCUIT_FORMAT_UNSPECIFIED` rather than being dropped.
 /// @param raw The raw `QDMI_PROGRAM_FORMAT_T` value.
 /// @return The matching `CircuitFormat`, or `CIRCUIT_FORMAT_UNSPECIFIED` if
 /// unrecognized.
@@ -25,7 +25,7 @@ namespace mqss::submitter::internal {
 circuitFormatForRawPayloadFormat(int raw);
 
 /// @brief The inverse of `circuitFormatForRawPayloadFormat`, used when
-/// setting a Job's program format (`QDMI_JOB_PARAMETER_PROGRAMFORMAT`):
+/// setting a Job's Payload format (`QDMI_JOB_PARAMETER_PROGRAMFORMAT`):
 /// translates this library's `CircuitFormat` back to the raw QDMI
 /// enumerator to send.
 /// @param format The `CircuitFormat` to translate.

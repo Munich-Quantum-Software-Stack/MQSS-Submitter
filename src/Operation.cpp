@@ -36,6 +36,7 @@ constexpr int OperationPropertyIsZoned = 8;
 constexpr int OperationPropertySites = 9;
 constexpr int OperationPropertyMeanShuttlingSpeed = 10;
 
+using internal::devicePropertyInvoke;
 using internal::kDevicePropertyDurationScaleFactor;
 using internal::kDevicePropertyDurationUnit;
 using internal::kDevicePropertyLengthScaleFactor;
@@ -111,16 +112,10 @@ Operation::duration(std::span<const Site> siteSet) const {
   const auto rawSites = rawSiteHandles(siteSet);
   const PropertyInvoke rawInvoke = operationPropertyInvoke(
       rawOperation_, rawDevice_, *driver_, OperationPropertyDuration, rawSites);
-  const PropertyInvoke scaleFactorInvoke = [this](std::size_t size, void *value,
-                                                  std::size_t *sizeRet) {
-    return driver_->deviceQueryDeviceProperty()(
-        rawDevice_, kDevicePropertyDurationScaleFactor, size, value, sizeRet);
-  };
-  const PropertyInvoke unitInvoke = [this](std::size_t size, void *value,
-                                           std::size_t *sizeRet) {
-    return driver_->deviceQueryDeviceProperty()(
-        rawDevice_, kDevicePropertyDurationUnit, size, value, sizeRet);
-  };
+  const auto scaleFactorInvoke = devicePropertyInvoke(
+      rawDevice_, *driver_, kDevicePropertyDurationScaleFactor);
+  const auto unitInvoke =
+      devicePropertyInvoke(rawDevice_, *driver_, kDevicePropertyDurationUnit);
   return queryScaledValue<Dimension::Duration>(
       rawInvoke, scaleFactorInvoke, unitInvoke, "operation duration");
 }
@@ -140,16 +135,10 @@ Operation::interactionRadius(std::span<const Site> siteSet) const {
   const PropertyInvoke rawInvoke =
       operationPropertyInvoke(rawOperation_, rawDevice_, *driver_,
                               OperationPropertyInteractionRadius, rawSites);
-  const PropertyInvoke scaleFactorInvoke = [this](std::size_t size, void *value,
-                                                  std::size_t *sizeRet) {
-    return driver_->deviceQueryDeviceProperty()(
-        rawDevice_, kDevicePropertyLengthScaleFactor, size, value, sizeRet);
-  };
-  const PropertyInvoke unitInvoke = [this](std::size_t size, void *value,
-                                           std::size_t *sizeRet) {
-    return driver_->deviceQueryDeviceProperty()(
-        rawDevice_, kDevicePropertyLengthUnit, size, value, sizeRet);
-  };
+  const auto scaleFactorInvoke = devicePropertyInvoke(
+      rawDevice_, *driver_, kDevicePropertyLengthScaleFactor);
+  const auto unitInvoke =
+      devicePropertyInvoke(rawDevice_, *driver_, kDevicePropertyLengthUnit);
   return queryScaledValue<Dimension::Length>(
       rawInvoke, scaleFactorInvoke, unitInvoke, "operation interaction radius");
 }
@@ -160,16 +149,10 @@ Operation::blockingRadius(std::span<const Site> siteSet) const {
   const PropertyInvoke rawInvoke =
       operationPropertyInvoke(rawOperation_, rawDevice_, *driver_,
                               OperationPropertyBlockingRadius, rawSites);
-  const PropertyInvoke scaleFactorInvoke = [this](std::size_t size, void *value,
-                                                  std::size_t *sizeRet) {
-    return driver_->deviceQueryDeviceProperty()(
-        rawDevice_, kDevicePropertyLengthScaleFactor, size, value, sizeRet);
-  };
-  const PropertyInvoke unitInvoke = [this](std::size_t size, void *value,
-                                           std::size_t *sizeRet) {
-    return driver_->deviceQueryDeviceProperty()(
-        rawDevice_, kDevicePropertyLengthUnit, size, value, sizeRet);
-  };
+  const auto scaleFactorInvoke = devicePropertyInvoke(
+      rawDevice_, *driver_, kDevicePropertyLengthScaleFactor);
+  const auto unitInvoke =
+      devicePropertyInvoke(rawDevice_, *driver_, kDevicePropertyLengthUnit);
   return queryScaledValue<Dimension::Length>(
       rawInvoke, scaleFactorInvoke, unitInvoke, "operation blocking radius");
 }
@@ -221,41 +204,28 @@ Operation::meanShuttlingSpeed(std::span<const Site> siteSet) const {
   if (!raw) {
     return std::unexpected(raw.error());
   }
-  const PropertyInvoke lengthScaleFactorInvoke =
-      [this](std::size_t size, void *value, std::size_t *sizeRet) {
-        return driver_->deviceQueryDeviceProperty()(
-            rawDevice_, kDevicePropertyLengthScaleFactor, size, value, sizeRet);
-      };
+  const auto lengthScaleFactorInvoke = devicePropertyInvoke(
+      rawDevice_, *driver_, kDevicePropertyLengthScaleFactor);
   const auto lengthScaleFactor =
       queryScaleFactor(lengthScaleFactorInvoke, "length scale factor");
   if (!lengthScaleFactor) {
     return std::unexpected(lengthScaleFactor.error());
   }
-  const PropertyInvoke durationScaleFactorInvoke =
-      [this](std::size_t size, void *value, std::size_t *sizeRet) {
-        return driver_->deviceQueryDeviceProperty()(
-            rawDevice_, kDevicePropertyDurationScaleFactor, size, value,
-            sizeRet);
-      };
+  const auto durationScaleFactorInvoke = devicePropertyInvoke(
+      rawDevice_, *driver_, kDevicePropertyDurationScaleFactor);
   const auto durationScaleFactor =
       queryScaleFactor(durationScaleFactorInvoke, "duration scale factor");
   if (!durationScaleFactor) {
     return std::unexpected(durationScaleFactor.error());
   }
-  const PropertyInvoke lengthUnitInvoke = [this](std::size_t size, void *value,
-                                                 std::size_t *sizeRet) {
-    return driver_->deviceQueryDeviceProperty()(
-        rawDevice_, kDevicePropertyLengthUnit, size, value, sizeRet);
-  };
+  const auto lengthUnitInvoke =
+      devicePropertyInvoke(rawDevice_, *driver_, kDevicePropertyLengthUnit);
   auto lengthUnit = queryStringProperty(lengthUnitInvoke, "length unit");
   if (!lengthUnit) {
     return std::unexpected(lengthUnit.error());
   }
-  const PropertyInvoke durationUnitInvoke =
-      [this](std::size_t size, void *value, std::size_t *sizeRet) {
-        return driver_->deviceQueryDeviceProperty()(
-            rawDevice_, kDevicePropertyDurationUnit, size, value, sizeRet);
-      };
+  const auto durationUnitInvoke =
+      devicePropertyInvoke(rawDevice_, *driver_, kDevicePropertyDurationUnit);
   auto durationUnit = queryStringProperty(durationUnitInvoke, "duration unit");
   if (!durationUnit) {
     return std::unexpected(durationUnit.error());

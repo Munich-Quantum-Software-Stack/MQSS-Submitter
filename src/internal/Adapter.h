@@ -13,11 +13,11 @@
 
 namespace mqss::submitter::internal {
 
-/// @brief The one Adapter template shared by every supported Spec Version:
-/// shared logic (today, just delegation) parameterized on a per-version
-/// traits type. Every real content difference lives in
-/// `AdapterTraits<V>`'s specialization, visible
-/// only inside that version's own translation unit.
+/// @brief The one Adapter template shared by every supported Spec Version,
+/// parameterized on a per-version traits type it delegates to. Every
+/// difference between versions lives in `AdapterTraits<V>`'s
+/// specialization, visible only inside that version's own translation
+/// unit.
 template <SpecVersion V> struct Adapter {
   [[nodiscard]] static AdapterDescriptor describe() {
     return AdapterTraits<V>::describe();

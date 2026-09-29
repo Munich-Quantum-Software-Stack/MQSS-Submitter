@@ -12,7 +12,6 @@
 namespace {
 
 using mqss::submitter::internal::AdapterDescriptor;
-using mqss::submitter::internal::ChildDeviceHandleKind;
 using mqss::submitter::internal::describeAdapter_1_2_0;
 using mqss::submitter::internal::describeAdapter_1_2_1;
 using mqss::submitter::internal::describeAdapter_1_2_2;
@@ -23,7 +22,7 @@ TEST(AdapterDescriptor12Family, EveryMemberReportsNoFeaturesAddedAfter1_2_0) {
       .hasQueueLength = false,
       .hasQueuePosition = false,
       .hasBatchJobs = false,
-      .childDeviceHandleKind = ChildDeviceHandleKind::NotSupported,
+      .hasChildDevices = false,
       .hasReattachment = false,
   };
 

@@ -10,20 +10,6 @@
 
 namespace mqss::submitter::internal {
 
-namespace {
-const char *childDeviceHandleKindName(ChildDeviceHandleKind kind) {
-  switch (kind) {
-  case ChildDeviceHandleKind::NotSupported:
-    return "NotSupported";
-  case ChildDeviceHandleKind::FullDevice:
-    return "FullDevice";
-  case ChildDeviceHandleKind::SessionParameterOnly:
-    return "SessionParameterOnly";
-  }
-  return "Unknown";
-}
-} // namespace
-
 std::string toGoldenString(const AdapterDescriptor &descriptor) {
   std::ostringstream out;
   out << "hasQueueLength=" << descriptor.hasQueueLength << '\n';
@@ -34,8 +20,9 @@ std::string toGoldenString(const AdapterDescriptor &descriptor) {
       << '\n';
   out << "hasBatchJobs=" << descriptor.hasBatchJobs << '\n';
   out << "programFormatBatchJob=" << descriptor.programFormatBatchJob << '\n';
-  out << "childDeviceHandleKind="
-      << childDeviceHandleKindName(descriptor.childDeviceHandleKind) << '\n';
+  out << "hasChildDevices=" << descriptor.hasChildDevices << '\n';
+  out << "devicePropertyChildDevices=" << descriptor.devicePropertyChildDevices
+      << '\n';
   out << "hasReattachment=" << descriptor.hasReattachment << '\n';
   return out.str();
 }

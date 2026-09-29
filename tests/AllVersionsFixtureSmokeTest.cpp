@@ -5,9 +5,12 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
-// Cross-version-agnostic proof that the shared 1.2.0/1.2.1/1.2.2/1.3.0
-// family's happy path works unchanged, exercised against 1.2.0's real
-// vendored example Driver/Device -- no test doubles.
+// Proof, against the real vendored example Driver/Device of every Spec
+// Version from 1.2.0 through 1.3.2 -- no test doubles -- that each one loads,
+// which needs its exact Spec Version registered, and runs the happy path:
+// open, discover, submit, wait, read results. 1.3.3 is left out because its
+// Capability answers differ (it supports QueuePosition and Reattachment, for
+// example); the 1.3.3 happy-path tests (e.g. JobLifecycleTest.cpp) cover it.
 
 #include <algorithm>
 #include <chrono>
@@ -33,6 +36,12 @@ using mqss::submitter::JobStatus;
 using mqss::submitter::SessionConfig;
 using mqss::submitter::testing::fixtures::kExampleDriverV1_2_0ConfigPath;
 using mqss::submitter::testing::fixtures::kExampleDriverV1_2_0Path;
+using mqss::submitter::testing::fixtures::kExampleDriverV1_2_1ConfigPath;
+using mqss::submitter::testing::fixtures::kExampleDriverV1_2_1Path;
+using mqss::submitter::testing::fixtures::kExampleDriverV1_2_2ConfigPath;
+using mqss::submitter::testing::fixtures::kExampleDriverV1_2_2Path;
+using mqss::submitter::testing::fixtures::kExampleDriverV1_3_0ConfigPath;
+using mqss::submitter::testing::fixtures::kExampleDriverV1_3_0Path;
 using mqss::submitter::testing::fixtures::kExampleDriverV1_3_1ConfigPath;
 using mqss::submitter::testing::fixtures::kExampleDriverV1_3_1Path;
 using mqss::submitter::testing::fixtures::kExampleDriverV1_3_2ConfigPath;
@@ -44,7 +53,6 @@ struct FixtureVersion {
   std::string_view driverPath;
   std::string_view configPath;
   std::string_view name;
-  bool expectedBatchJobs = false;
 };
 
 class AllVersionsFixtureSmokeTest
@@ -84,7 +92,15 @@ TEST_P(AllVersionsFixtureSmokeTest, OpensDiscoversSubmitsWaitsAndReadsResults) {
   auto device = client.openDevice(
       GetParam().driverPath.data(), kRealDeviceName,
       SessionConfig{.token = "all-versions-fixture-smoke-test"}, {});
-  ASSERT_TRUE(device.has_value());
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+
+  // The Device must report this case's own Spec Version, so a fixture path
+  // wired to another version's build cannot pass for this one.
+  std::string expectedVersion{GetParam().name};
+  std::ranges::replace(expectedVersion, '_', '.');
+  const auto version = device->libraryVersion();
+  ASSERT_TRUE(version.has_value()) << version.error().message();
+  EXPECT_EQ(*version, expectedVersion);
 
   const auto sites = device->sites();
   EXPECT_TRUE(sites.has_value());
@@ -108,8 +124,7 @@ TEST_P(AllVersionsFixtureSmokeTest, OpensDiscoversSubmitsWaitsAndReadsResults) {
 
   EXPECT_FALSE(device->supports(Capability::QueueLength));
   EXPECT_FALSE(device->supports(Capability::QueuePosition));
-  EXPECT_EQ(device->supports(Capability::BatchJobs),
-            GetParam().expectedBatchJobs);
+  EXPECT_FALSE(device->supports(Capability::BatchJobs));
   EXPECT_FALSE(device->supports(Capability::Reattachment));
 }
 
@@ -117,12 +132,16 @@ INSTANTIATE_TEST_SUITE_P(
     AllSupportedVersions, AllVersionsFixtureSmokeTest,
     testing::Values(FixtureVersion{kExampleDriverV1_2_0Path,
                                    kExampleDriverV1_2_0ConfigPath, "1_2_0"},
+                    FixtureVersion{kExampleDriverV1_2_1Path,
+                                   kExampleDriverV1_2_1ConfigPath, "1_2_1"},
+                    FixtureVersion{kExampleDriverV1_2_2Path,
+                                   kExampleDriverV1_2_2ConfigPath, "1_2_2"},
+                    FixtureVersion{kExampleDriverV1_3_0Path,
+                                   kExampleDriverV1_3_0ConfigPath, "1_3_0"},
                     FixtureVersion{kExampleDriverV1_3_1Path,
-                                   kExampleDriverV1_3_1ConfigPath, "1_3_1",
-                                   /*expectedBatchJobs=*/true},
+                                   kExampleDriverV1_3_1ConfigPath, "1_3_1"},
                     FixtureVersion{kExampleDriverV1_3_2Path,
-                                   kExampleDriverV1_3_2ConfigPath, "1_3_2",
-                                   /*expectedBatchJobs=*/true}),
+                                   kExampleDriverV1_3_2ConfigPath, "1_3_2"}),
     [](const testing::TestParamInfo<FixtureVersion> &info) {
       return std::string(info.param.name);
     });

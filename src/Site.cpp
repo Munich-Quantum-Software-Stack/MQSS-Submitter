@@ -35,6 +35,7 @@ constexpr int SitePropertyZExtent = 10;
 constexpr int SitePropertyModuleIndex = 11;
 constexpr int SitePropertySubmoduleIndex = 12;
 
+using internal::devicePropertyInvoke;
 using internal::kDevicePropertyDurationScaleFactor;
 using internal::kDevicePropertyDurationUnit;
 using internal::kDevicePropertyLengthScaleFactor;
@@ -44,155 +45,101 @@ using internal::queryOptionalScaledValue;
 using internal::queryOptionalStringProperty;
 using internal::queryOptionalTrivialProperty;
 
+// These callables borrow the Driver and are consumed within each accessor.
+PropertyInvoke sitePropertyInvoke(void *rawSite, void *rawDevice,
+                                  const internal::DriverImpl &driver,
+                                  int property) {
+  return [&driver, rawDevice, rawSite, property](std::size_t size, void *value,
+                                                 std::size_t *sizeRet) {
+    return driver.deviceQuerySiteProperty()(rawDevice, rawSite, property, size,
+                                            value, sizeRet);
+  };
+}
+
+// No default RawT: every caller names its wire type, since coordinates use
+// signed values while extents and durations use unsigned ones.
+template <Dimension D, typename RawT>
+std::optional<ScaledValue<D>>
+queryScaledSiteProperty(void *rawSite, void *rawDevice,
+                        const internal::DriverImpl &driver, int property) {
+  static_assert(D == Dimension::Length || D == Dimension::Duration);
+  constexpr int scaleFactorProperty = D == Dimension::Length
+                                          ? kDevicePropertyLengthScaleFactor
+                                          : kDevicePropertyDurationScaleFactor;
+  constexpr int unitProperty = D == Dimension::Length
+                                   ? kDevicePropertyLengthUnit
+                                   : kDevicePropertyDurationUnit;
+  return queryOptionalScaledValue<D, RawT>(
+      sitePropertyInvoke(rawSite, rawDevice, driver, property),
+      devicePropertyInvoke(rawDevice, driver, scaleFactorProperty),
+      devicePropertyInvoke(rawDevice, driver, unitProperty));
+}
+
 } // namespace
 
 std::optional<std::uint64_t> Site::index() const {
-  const PropertyInvoke invoke = [this](std::size_t size, void *value,
-                                       std::size_t *sizeRet) {
-    return driver_->deviceQuerySiteProperty()(
-        rawDevice_, rawSite_, SitePropertyIndex, size, value, sizeRet);
-  };
-  return queryOptionalTrivialProperty<std::uint64_t>(invoke);
+  return queryOptionalTrivialProperty<std::uint64_t>(
+      sitePropertyInvoke(rawSite_, rawDevice_, *driver_, SitePropertyIndex));
 }
 
 std::optional<std::string> Site::name() const {
-  const PropertyInvoke invoke = [this](std::size_t size, void *value,
-                                       std::size_t *sizeRet) {
-    return driver_->deviceQuerySiteProperty()(
-        rawDevice_, rawSite_, SitePropertyName, size, value, sizeRet);
-  };
-  return queryOptionalStringProperty(invoke);
+  return queryOptionalStringProperty(
+      sitePropertyInvoke(rawSite_, rawDevice_, *driver_, SitePropertyName));
 }
 
 std::optional<ScaledValue<Dimension::Duration>> Site::t1() const {
-  const PropertyInvoke rawInvoke = [this](std::size_t size, void *value,
-                                          std::size_t *sizeRet) {
-    return driver_->deviceQuerySiteProperty()(
-        rawDevice_, rawSite_, SitePropertyT1, size, value, sizeRet);
-  };
-  const PropertyInvoke scaleFactorInvoke = [this](std::size_t size, void *value,
-                                                  std::size_t *sizeRet) {
-    return driver_->deviceQueryDeviceProperty()(
-        rawDevice_, kDevicePropertyDurationScaleFactor, size, value, sizeRet);
-  };
-  const PropertyInvoke unitInvoke = [this](std::size_t size, void *value,
-                                           std::size_t *sizeRet) {
-    return driver_->deviceQueryDeviceProperty()(
-        rawDevice_, kDevicePropertyDurationUnit, size, value, sizeRet);
-  };
-  return queryOptionalScaledValue<Dimension::Duration>(
-      rawInvoke, scaleFactorInvoke, unitInvoke);
+  return queryScaledSiteProperty<Dimension::Duration, std::uint64_t>(
+      rawSite_, rawDevice_, *driver_, SitePropertyT1);
 }
 
 std::optional<ScaledValue<Dimension::Duration>> Site::t2() const {
-  const PropertyInvoke rawInvoke = [this](std::size_t size, void *value,
-                                          std::size_t *sizeRet) {
-    return driver_->deviceQuerySiteProperty()(
-        rawDevice_, rawSite_, SitePropertyT2, size, value, sizeRet);
-  };
-  const PropertyInvoke scaleFactorInvoke = [this](std::size_t size, void *value,
-                                                  std::size_t *sizeRet) {
-    return driver_->deviceQueryDeviceProperty()(
-        rawDevice_, kDevicePropertyDurationScaleFactor, size, value, sizeRet);
-  };
-  const PropertyInvoke unitInvoke = [this](std::size_t size, void *value,
-                                           std::size_t *sizeRet) {
-    return driver_->deviceQueryDeviceProperty()(
-        rawDevice_, kDevicePropertyDurationUnit, size, value, sizeRet);
-  };
-  return queryOptionalScaledValue<Dimension::Duration>(
-      rawInvoke, scaleFactorInvoke, unitInvoke);
+  return queryScaledSiteProperty<Dimension::Duration, std::uint64_t>(
+      rawSite_, rawDevice_, *driver_, SitePropertyT2);
 }
-
-namespace {
-
-// Shared by the six length-scaled Site accessors (coordinates, extents),
-// each differing only in which QDMI_SITE_PROPERTY_T enumerator it reads and
-// its raw wire type: coordinates are `int64_t` (measured relative to an
-// origin, so may be negative), extents are `uint64_t`.
-template <typename RawT>
-std::optional<ScaledValue<Dimension::Length>>
-queryLengthProperty(void *rawSite, void *rawDevice,
-                    const internal::DriverImpl &driver, int prop) {
-  const PropertyInvoke rawInvoke = [&driver, rawDevice, rawSite,
-                                    prop](std::size_t size, void *value,
-                                          std::size_t *sizeRet) {
-    return driver.deviceQuerySiteProperty()(rawDevice, rawSite, prop, size,
-                                            value, sizeRet);
-  };
-  const PropertyInvoke scaleFactorInvoke =
-      [&driver, rawDevice](std::size_t size, void *value,
-                           std::size_t *sizeRet) {
-        return driver.deviceQueryDeviceProperty()(
-            rawDevice, kDevicePropertyLengthScaleFactor, size, value, sizeRet);
-      };
-  const PropertyInvoke unitInvoke = [&driver, rawDevice](std::size_t size,
-                                                         void *value,
-                                                         std::size_t *sizeRet) {
-    return driver.deviceQueryDeviceProperty()(
-        rawDevice, kDevicePropertyLengthUnit, size, value, sizeRet);
-  };
-  return queryOptionalScaledValue<Dimension::Length, RawT>(
-      rawInvoke, scaleFactorInvoke, unitInvoke);
-}
-
-} // namespace
 
 std::optional<ScaledValue<Dimension::Length>> Site::xCoordinate() const {
-  return queryLengthProperty<std::int64_t>(rawSite_, rawDevice_, *driver_,
-                                           SitePropertyXCoordinate);
+  return queryScaledSiteProperty<Dimension::Length, std::int64_t>(
+      rawSite_, rawDevice_, *driver_, SitePropertyXCoordinate);
 }
 
 std::optional<ScaledValue<Dimension::Length>> Site::yCoordinate() const {
-  return queryLengthProperty<std::int64_t>(rawSite_, rawDevice_, *driver_,
-                                           SitePropertyYCoordinate);
+  return queryScaledSiteProperty<Dimension::Length, std::int64_t>(
+      rawSite_, rawDevice_, *driver_, SitePropertyYCoordinate);
 }
 
 std::optional<ScaledValue<Dimension::Length>> Site::zCoordinate() const {
-  return queryLengthProperty<std::int64_t>(rawSite_, rawDevice_, *driver_,
-                                           SitePropertyZCoordinate);
+  return queryScaledSiteProperty<Dimension::Length, std::int64_t>(
+      rawSite_, rawDevice_, *driver_, SitePropertyZCoordinate);
 }
 
 std::optional<bool> Site::isZone() const {
-  const PropertyInvoke invoke = [this](std::size_t size, void *value,
-                                       std::size_t *sizeRet) {
-    return driver_->deviceQuerySiteProperty()(
-        rawDevice_, rawSite_, SitePropertyIsZone, size, value, sizeRet);
-  };
-  return queryOptionalTrivialProperty<bool>(invoke);
+  return queryOptionalTrivialProperty<bool>(
+      sitePropertyInvoke(rawSite_, rawDevice_, *driver_, SitePropertyIsZone));
 }
 
 std::optional<ScaledValue<Dimension::Length>> Site::xExtent() const {
-  return queryLengthProperty<std::uint64_t>(rawSite_, rawDevice_, *driver_,
-                                            SitePropertyXExtent);
+  return queryScaledSiteProperty<Dimension::Length, std::uint64_t>(
+      rawSite_, rawDevice_, *driver_, SitePropertyXExtent);
 }
 
 std::optional<ScaledValue<Dimension::Length>> Site::yExtent() const {
-  return queryLengthProperty<std::uint64_t>(rawSite_, rawDevice_, *driver_,
-                                            SitePropertyYExtent);
+  return queryScaledSiteProperty<Dimension::Length, std::uint64_t>(
+      rawSite_, rawDevice_, *driver_, SitePropertyYExtent);
 }
 
 std::optional<ScaledValue<Dimension::Length>> Site::zExtent() const {
-  return queryLengthProperty<std::uint64_t>(rawSite_, rawDevice_, *driver_,
-                                            SitePropertyZExtent);
+  return queryScaledSiteProperty<Dimension::Length, std::uint64_t>(
+      rawSite_, rawDevice_, *driver_, SitePropertyZExtent);
 }
 
 std::optional<std::uint64_t> Site::moduleIndex() const {
-  const PropertyInvoke invoke = [this](std::size_t size, void *value,
-                                       std::size_t *sizeRet) {
-    return driver_->deviceQuerySiteProperty()(
-        rawDevice_, rawSite_, SitePropertyModuleIndex, size, value, sizeRet);
-  };
-  return queryOptionalTrivialProperty<std::uint64_t>(invoke);
+  return queryOptionalTrivialProperty<std::uint64_t>(sitePropertyInvoke(
+      rawSite_, rawDevice_, *driver_, SitePropertyModuleIndex));
 }
 
 std::optional<std::uint64_t> Site::submoduleIndex() const {
-  const PropertyInvoke invoke = [this](std::size_t size, void *value,
-                                       std::size_t *sizeRet) {
-    return driver_->deviceQuerySiteProperty()(
-        rawDevice_, rawSite_, SitePropertySubmoduleIndex, size, value, sizeRet);
-  };
-  return queryOptionalTrivialProperty<std::uint64_t>(invoke);
+  return queryOptionalTrivialProperty<std::uint64_t>(sitePropertyInvoke(
+      rawSite_, rawDevice_, *driver_, SitePropertySubmoduleIndex));
 }
 
 } // namespace mqss::submitter

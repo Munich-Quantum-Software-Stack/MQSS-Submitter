@@ -50,6 +50,8 @@
     ".*\\.cmake",
     "Dockerfile",
     "Makefile",
-    "tests/golden/.*"
+    "tests/golden/.*",
+    "drivers/mqss-qdmi-driver/src/qdmi_driver\\.(h|cpp)",
+    "(^|/)NOTICE$"
   ]
 }

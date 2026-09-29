@@ -4,5 +4,6 @@ hasQueuePosition=0
 jobPropertyQueuePosition=-1
 hasBatchJobs=0
 programFormatBatchJob=-1
-childDeviceHandleKind=NotSupported
+hasChildDevices=0
+devicePropertyChildDevices=-1
 hasReattachment=0

@@ -36,6 +36,14 @@ include(FetchMQSSIntegrationDeploymentFramework)
 add_subdirectory(src)
 include(cmake/install.cmake)
 
+# The mqss-qdmi-driver QDMI Driver (drivers/mqss-qdmi-driver). On for a
+# top-level build (the devcontainer, CI); off when this project is consumed via
+# FetchContent/add_subdirectory. Nothing but the Driver, its fixtures and tests,
+# and the tidy/check wiring below depends on it. Declared before tests/, which
+# reads it: on a first configure it is not yet in the cache.
+option(MQSS_SUBMITTER_BUILD_DRIVER "Build the mqss-qdmi-driver QDMI Driver"
+       ${PROJECT_IS_TOP_LEVEL})
+
 # tests/ is added before tools/ (tools/device links a Device fixture that
 # tests/CMakeLists.txt's own include(FetchQDMIExampleDriverFixture) also builds
 # -- see cmake/FetchQDMIExampleDriverFixture.cmake's include_guard). The QDMI
@@ -51,18 +59,27 @@ if(MQSS_SUBMITTER_BUILD_TESTS)
   add_subdirectory(tests)
 endif()
 
+if(MQSS_SUBMITTER_BUILD_DRIVER)
+  add_subdirectory(drivers)
+endif()
+
 option(MQSS_SUBMITTER_BUILD_TOOLS "Build the mqss-submitter command-line tools"
        ON)
 if(MQSS_SUBMITTER_BUILD_TOOLS)
   add_subdirectory(tools)
 endif()
 
+set(_tidy_roots ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/src)
+if(MQSS_SUBMITTER_BUILD_DRIVER)
+  list(APPEND _tidy_roots ${PROJECT_SOURCE_DIR}/drivers)
+endif()
+
 # clang-tidy needs a configured compile_commands.json, so it is wired into the
 # build instead.
 add_custom_target(
   tidy-check
-  COMMAND find ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/src -name
-          "*.cpp" | xargs -r clang-tidy -p ${CMAKE_BINARY_DIR}
+  COMMAND find ${_tidy_roots} -name "*.cpp" | xargs -r clang-tidy -p
+          ${CMAKE_BINARY_DIR}
   WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
   DEPENDS mqss::mqss
   COMMENT "Running clang-tidy")
@@ -72,6 +89,14 @@ set(_check_dependencies
     mirrored_constants_signature_checks)
 if(MQSS_SUBMITTER_BUILD_TOOLS)
   list(APPEND _check_dependencies mqss-submitter-probe)
+endif()
+if(MQSS_SUBMITTER_BUILD_DRIVER)
+  list(APPEND _check_dependencies mqss_qdmi_driver_v1_3_2
+       mqss_qdmi_driver_v1_3_3)
+  if(MQSS_SUBMITTER_BUILD_TESTS)
+    list(APPEND _check_dependencies mqss_qdmi_driver_tests_v1_3_2
+         mqss_qdmi_driver_tests_v1_3_3)
+  endif()
 endif()
 
 add_custom_target(

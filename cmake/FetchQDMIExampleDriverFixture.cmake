@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 # Builds the real, vendored QDMI example Driver and example Device as actual
-# shared libraries for every supported Spec Version, for "no more test doubles
-# for the happy path" tests. Test-only: the main library (`src/`) never depends
-# on this.
+# shared libraries for every supported Spec Version, so happy-path tests run
+# against real Drivers rather than test doubles. Test-only: the main library
+# (`src/`) never depends on this.
 #
 # Each version's examples/ subtree depends on that same version's top-level
 # CMakeLists.txt targets (qdmi::qdmi, qdmi::qdmi_project_warnings) -- it is not
@@ -134,8 +134,8 @@ inline constexpr const char *kExampleDeviceV${_version_id_for_symbol}Path =
   list(APPEND _fixture_dependency_targets ${_content_name}_example_fixture)
 endforeach()
 
-# 1.3.3 keeps its original, non-suffixed alias too, since every Phase 1 test
-# already names it that way.
+# 1.3.3 also keeps its original, non-suffixed alias, which the single-version
+# tests use.
 string(
   APPEND
   _fixture_paths_content

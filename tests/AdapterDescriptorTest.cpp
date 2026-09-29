@@ -11,7 +11,6 @@
 namespace {
 
 using mqss::submitter::internal::AdapterDescriptor;
-using mqss::submitter::internal::ChildDeviceHandleKind;
 
 TEST(AdapterDescriptor, DefaultConstructedReportsNoOptionalFeatures) {
   constexpr AdapterDescriptor descriptor{};
@@ -20,8 +19,8 @@ TEST(AdapterDescriptor, DefaultConstructedReportsNoOptionalFeatures) {
   EXPECT_FALSE(descriptor.hasQueuePosition);
   EXPECT_FALSE(descriptor.hasBatchJobs);
   EXPECT_FALSE(descriptor.hasReattachment);
-  EXPECT_EQ(descriptor.childDeviceHandleKind,
-            ChildDeviceHandleKind::NotSupported);
+  EXPECT_FALSE(descriptor.hasChildDevices);
+  EXPECT_EQ(descriptor.devicePropertyChildDevices, -1);
 }
 
 TEST(AdapterDescriptor, EqualityComparesEveryField) {

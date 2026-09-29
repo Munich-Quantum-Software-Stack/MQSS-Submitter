@@ -5,24 +5,24 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
-// Counts and per-Shot records are exercised against both
-// fixtures: the real, vendored QDMI v1.3.3 example Driver/Device for the
-// counts/shots cross-check (the strongest correctness evidence available
-// without a second, independent implementation to compare against), and
-// the hand-written InstrumentedDriver double
-// for exact, hand-computed expected values, since the real example Device's
-// results are generated per-bit at random (not derived from the submitted
-// program at all) and so have no independently known expected distribution.
-// The four deferred forms and the cancel-before-completion case
-// only need one fixture each; InstrumentedDriver is used for both,
-// since it can force a Job into Running/Canceled deterministically -- the
-// real example Device's completion timing is randomized.
+// Counts and per-Shot records are exercised against both fixtures: the real,
+// vendored QDMI v1.3.3 example Driver/Device for the counts/shots cross-check
+// (the strongest correctness evidence available without a second,
+// independent implementation to compare against), and the hand-written
+// InstrumentedDriver double for exact, hand-computed expected values, since
+// the real example Device generates its results per bit at random, not from
+// the submitted Payload, so they have no known expected distribution. The
+// four unimplemented Result forms and the cancel-before-completion case only
+// need one fixture each; InstrumentedDriver is used for both, since it can
+// force a Job into Running/Canceled deterministically -- the real example
+// Device's completion timing is randomized.
 
 #include "fixtures/ScopedQdmiConf.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <generated/FixturePaths.h>
 #include <gtest/gtest.h>
 #include <mqss/protocol/v1/messages.pb.h>
@@ -41,12 +41,15 @@ using namespace std::chrono_literals;
 using mqss::submitter::Client;
 using mqss::submitter::Counts;
 using mqss::submitter::Device;
+using mqss::submitter::Error;
 using mqss::submitter::ErrorCode;
 using mqss::submitter::Job;
 using mqss::submitter::JobStatus;
 using mqss::submitter::SessionConfig;
+using mqss::submitter::testing::fixtures::currentQdmiConf;
 using mqss::submitter::testing::fixtures::kExampleDriverV133Path;
 using mqss::submitter::testing::fixtures::kInstrumentedDriverPath;
+using mqss::submitter::testing::fixtures::kQdmiConfStartingValues;
 using mqss::submitter::testing::fixtures::ScopedQdmiConf;
 
 constexpr const char *kRealDeviceName = "C++ Device with 5 qubits";
@@ -54,7 +57,7 @@ constexpr const char *kInstrumentedDeviceName = "Instrumented Fake Device";
 
 // InstrumentedDriver.cpp treats this shot count as a behavior switch,
 // handing back a Job whose status never advances past Running -- something
-// the real example Device's genuinely random completion cannot guarantee
+// the real example Device's random completion cannot guarantee
 // within a bounded test.
 constexpr std::uint64_t kNeverCompletingShotCount = 999999;
 
@@ -78,25 +81,25 @@ const std::vector<std::byte> &sampleQasm2() {
   return bytes;
 }
 
-Device openRealDevice() {
-  static const ScopedQdmiConf scopedConf;
-  static Client client;
+std::expected<Device, Error> openRealDevice() {
+  // The example Driver reads $QDMI_CONF only while it loads, so the
+  // override lasts for this open alone.
+  const ScopedQdmiConf scopedConf;
+  Client client;
   // The real example Driver only allows the job interface in READWRITE mode,
   // which it grants only for a non-empty TOKEN.
-  auto result = client.openDevice(kExampleDriverV133Path, kRealDeviceName,
-                                  SessionConfig{.token = "results-test"}, {});
-  return std::move(*result);
+  return client.openDevice(kExampleDriverV133Path, kRealDeviceName,
+                           SessionConfig{.token = "results-test"}, {});
 }
 
-Device openInstrumentedDevice() {
-  static Client client;
-  auto result = client.openDevice(kInstrumentedDriverPath,
-                                  kInstrumentedDeviceName, {}, {});
-  return std::move(*result);
+std::expected<Device, Error> openInstrumentedDevice() {
+  Client client;
+  return client.openDevice(kInstrumentedDriverPath, kInstrumentedDeviceName, {},
+                           {});
 }
 
 // InstrumentedDriver.cpp's kFakeShotPattern, cycled `shotCount` times -- a
-// deterministic stand-in for the real example Device's genuinely random
+// deterministic stand-in for the real example Device's random
 // per-Shot results, so the expected counts()/shots() values can be
 // hand-computed rather than only cross-checked against each other.
 std::vector<std::string> expectedFakeShots(std::uint64_t shotCount) {
@@ -112,8 +115,9 @@ std::vector<std::string> expectedFakeShots(std::uint64_t shotCount) {
 // --- Counts/shots cross-check (real example Device) ---
 
 TEST(Results, CountsAndShotsCrossCheckOnTheRealExampleDevice) {
-  Device device = openRealDevice();
-  auto job = device.createJob();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto job = device->createJob();
   ASSERT_TRUE(job.has_value());
   ASSERT_TRUE(
       job->setPayload(mqss::protocol::v1::CIRCUIT_FORMAT_QASM2, sampleQasm2())
@@ -142,10 +146,14 @@ TEST(Results, CountsAndShotsCrossCheckOnTheRealExampleDevice) {
 // --- Exact, hand-computed values (InstrumentedDriver) ---
 
 TEST(Results, CountsReturnsTheExactHistogramOnTheInstrumentedDriver) {
-  Device device = openInstrumentedDevice();
-  auto job = device.createJob();
+  auto device = openInstrumentedDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto job = device->createJob();
   ASSERT_TRUE(job.has_value());
   ASSERT_TRUE(job->setNumShots(8).has_value());
+  ASSERT_TRUE(
+      job->setPayload(mqss::protocol::v1::CIRCUIT_FORMAT_QASM2, sampleQasm2())
+          .has_value());
   ASSERT_TRUE(job->submit().has_value());
 
   const auto counts = job->counts();
@@ -157,10 +165,14 @@ TEST(Results, CountsReturnsTheExactHistogramOnTheInstrumentedDriver) {
 
 TEST(Results,
      ShotsReturnsPerShotRecordsInSubmissionOrderOnTheInstrumentedDriver) {
-  Device device = openInstrumentedDevice();
-  auto job = device.createJob();
+  auto device = openInstrumentedDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto job = device->createJob();
   ASSERT_TRUE(job.has_value());
   ASSERT_TRUE(job->setNumShots(8).has_value());
+  ASSERT_TRUE(
+      job->setPayload(mqss::protocol::v1::CIRCUIT_FORMAT_QASM2, sampleQasm2())
+          .has_value());
   ASSERT_TRUE(job->submit().has_value());
 
   const auto shots = job->shots();
@@ -169,13 +181,17 @@ TEST(Results,
   EXPECT_EQ(*shots, expectedFakeShots(8));
 }
 
-// --- Deferred forms ---
+// --- Unimplemented forms ---
 
 TEST(Results, DeferredResultFormsAreExplicitlyNotSupported) {
-  Device device = openInstrumentedDevice();
-  auto job = device.createJob();
+  auto device = openInstrumentedDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto job = device->createJob();
   ASSERT_TRUE(job.has_value());
   ASSERT_TRUE(job->setNumShots(8).has_value());
+  ASSERT_TRUE(
+      job->setPayload(mqss::protocol::v1::CIRCUIT_FORMAT_QASM2, sampleQasm2())
+          .has_value());
   ASSERT_TRUE(job->submit().has_value());
   const auto denseStatevector = job->denseStatevector();
   ASSERT_FALSE(denseStatevector.has_value());
@@ -198,10 +214,14 @@ TEST(Results, DeferredResultFormsAreExplicitlyNotSupported) {
 // indistinguishable-from-unqueried one ---
 
 TEST(Results, CountsOnACanceledJobIsAnErrorNotAnEmptyMap) {
-  Device device = openInstrumentedDevice();
-  auto job = device.createJob();
+  auto device = openInstrumentedDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto job = device->createJob();
   ASSERT_TRUE(job.has_value());
   ASSERT_TRUE(job->setNumShots(kNeverCompletingShotCount).has_value());
+  ASSERT_TRUE(
+      job->setPayload(mqss::protocol::v1::CIRCUIT_FORMAT_QASM2, sampleQasm2())
+          .has_value());
   ASSERT_TRUE(job->submit().has_value());
   ASSERT_TRUE(job->cancel().has_value());
 
@@ -215,11 +235,15 @@ TEST(Results, CountsOnACanceledJobIsAnErrorNotAnEmptyMap) {
 // --- counts() length mismatch is an error, not a silently truncated map ---
 
 TEST(Results, CountsWithMoreKeysThanValuesIsAFatalErrorNotATruncatedMap) {
-  Device device = openInstrumentedDevice();
-  auto job = device.createJob();
+  auto device = openInstrumentedDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto job = device->createJob();
   ASSERT_TRUE(job.has_value());
   ASSERT_TRUE(
       job->setNumShots(kMismatchMoreKeysThanValuesShotCount).has_value());
+  ASSERT_TRUE(
+      job->setPayload(mqss::protocol::v1::CIRCUIT_FORMAT_QASM2, sampleQasm2())
+          .has_value());
   ASSERT_TRUE(job->submit().has_value());
 
   const auto counts = job->counts();
@@ -229,17 +253,40 @@ TEST(Results, CountsWithMoreKeysThanValuesIsAFatalErrorNotATruncatedMap) {
 }
 
 TEST(Results, CountsWithMoreValuesThanKeysIsAFatalErrorNotATruncatedMap) {
-  Device device = openInstrumentedDevice();
-  auto job = device.createJob();
+  auto device = openInstrumentedDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto job = device->createJob();
   ASSERT_TRUE(job.has_value());
   ASSERT_TRUE(
       job->setNumShots(kMismatchMoreValuesThanKeysShotCount).has_value());
+  ASSERT_TRUE(
+      job->setPayload(mqss::protocol::v1::CIRCUIT_FORMAT_QASM2, sampleQasm2())
+          .has_value());
   ASSERT_TRUE(job->submit().has_value());
 
   const auto counts = job->counts();
 
   ASSERT_FALSE(counts.has_value());
   EXPECT_EQ(counts.error().code(), ErrorCode::Fatal);
+}
+
+// --- The real-Device helper leaves QDMI_CONF as it found it ---
+
+TEST(Results, RealDeviceHelperRestoresQdmiConfAndLoadsItsOwnConfig) {
+  for (const char *startingValue : kQdmiConfStartingValues) {
+    SCOPED_TRACE(startingValue == nullptr ? "QDMI_CONF unset" : startingValue);
+    const ScopedQdmiConf start{startingValue};
+    const auto before = currentQdmiConf();
+
+    // Released at the end of the iteration, before the next open.
+    const auto device = openRealDevice();
+
+    EXPECT_EQ(currentQdmiConf(), before);
+    ASSERT_TRUE(device.has_value()) << device.error().message();
+    const auto version = device->libraryVersion();
+    ASSERT_TRUE(version.has_value()) << version.error().message();
+    EXPECT_EQ(*version, "1.3.3");
+  }
 }
 
 } // namespace

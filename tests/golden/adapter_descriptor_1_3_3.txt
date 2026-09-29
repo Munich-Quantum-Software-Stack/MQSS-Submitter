@@ -4,5 +4,6 @@ hasQueuePosition=1
 jobPropertyQueuePosition=4
 hasBatchJobs=1
 programFormatBatchJob=9
-childDeviceHandleKind=SessionParameterOnly
+hasChildDevices=1
+devicePropertyChildDevices=16
 hasReattachment=1

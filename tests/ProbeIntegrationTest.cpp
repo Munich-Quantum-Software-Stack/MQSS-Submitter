@@ -198,7 +198,9 @@ TEST(ProbeIntegrationTest, CoversTheWholeJobAndResultSurface) {
                                       "Job::sparseProbabilities()",
                                       "Device::retrieveJob()",
                                       "Device::createBatchJob()",
-                                      "Job::cancel()"}) {
+                                      "Job::cancel()",
+                                      "Device::submitJob(Auto)",
+                                      "[auto] Job::wait()"}) {
     EXPECT_TRUE(hasRow(report, call)) << call;
   }
   EXPECT_FALSE(hasRow(report, "Job probing"));

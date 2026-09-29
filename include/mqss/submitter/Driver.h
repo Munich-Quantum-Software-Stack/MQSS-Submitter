@@ -18,9 +18,9 @@ class Device;
 
 namespace internal {
 /// @brief Opaque control block for a loaded QDMI Driver (defined in
-/// `src/internal/`, never in a public header). Every `Device` and `Job`
-/// derived from a `Driver` shares ownership of this same block, so the
-/// Driver stays loaded for as long as any of them is alive.
+/// `src/internal/`, never in a public header). Every handle derived from a
+/// `Driver` shares ownership of this same block, so the Driver stays loaded
+/// for as long as any of them is alive.
 class DriverImpl;
 } // namespace internal
 
@@ -34,8 +34,11 @@ public:
   Driver &operator=(Driver &&) noexcept = default;
   ~Driver() = default;
 
-  /// @brief Returns every Device this Driver has loaded.
-  /// @return The Driver's loaded Devices.
+  /// @brief Returns every top-level Device this Driver has loaded, in the
+  /// Driver's order. A Child Device is not listed here; reach it through
+  /// its Parent Device's `Device::children()`, or by name through
+  /// `Client::openDevice`.
+  /// @return The Driver's top-level Devices.
   [[nodiscard]] std::vector<Device> devices() const;
 
 private:

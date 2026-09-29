@@ -7,7 +7,9 @@
 
 #include <cstddef>
 #include <expected>
+#include <format>
 #include <internal/DeviceProperties.h>
+#include <internal/DriverImpl.h>
 #include <mqss/submitter/Error.h>
 #include <optional>
 #include <string>
@@ -32,6 +34,15 @@ constexpr int QdmiErrorNotSupported = -9;
 constexpr int QdmiErrorBadState = -10;
 constexpr int QdmiErrorTimeout = -11;
 } // namespace
+
+PropertyInvoke devicePropertyInvoke(void *rawDevice, const DriverImpl &driver,
+                                    int property) {
+  return [&driver, rawDevice, property](std::size_t size, void *value,
+                                        std::size_t *sizeRet) {
+    return driver.deviceQueryDeviceProperty()(rawDevice, property, size, value,
+                                              sizeRet);
+  };
+}
 
 ErrorCode errorCodeForQdmiStatus(int status) {
   switch (status) {
@@ -60,6 +71,14 @@ ErrorCode errorCodeForQdmiStatus(int status) {
   default:
     return ErrorCode::Fatal;
   }
+}
+
+Error errorForListRead(const ListReadError &error, std::string_view what) {
+  if (error.malformed) {
+    return Error{ErrorCode::Fatal,
+                 std::format("{}: the Driver's answer is malformed", what)};
+  }
+  return Error{errorCodeForQdmiStatus(error.status), std::string(what)};
 }
 
 std::expected<std::string, Error>

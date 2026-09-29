@@ -24,6 +24,58 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -v "${{ github.workspace }}":/workspace -w /workspace \
             mqss-submitter-dev cmake --build build --target check
 
+  driver-off:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build dev image
+        run: docker build -t mqss-submitter-dev -f .devcontainer/Dockerfile .
+
+      - name: Configure, build and test without the Driver
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "${{ github.workspace }}":/workspace -w /workspace \
+            mqss-submitter-dev sh -c '
+              cmake -S . -B build -G Ninja -DMQSS_SUBMITTER_BUILD_DRIVER=OFF &&
+              cmake --build build &&
+              ctest --test-dir build --output-on-failure &&
+              ! ctest --test-dir build -N | grep -q -e "v1_3_[23]\." -e ChildDevicesEndToEnd'
+
+      - name: Build the Driver without the tests
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "${{ github.workspace }}":/workspace -w /workspace \
+            mqss-submitter-dev sh -c '
+              cmake -S . -B build-notests -G Ninja -DMQSS_SUBMITTER_BUILD_TESTS=OFF \
+                -DMQSS_SUBMITTER_BUILD_TOOLS=OFF &&
+              cmake --build build-notests &&
+              test -f build-notests/drivers/mqss-qdmi-driver/libmqss_qdmi_driver_v1_3_3.so &&
+              ! find build-notests -name "libmqss_qdmi_driver_*_test_hooks.so" -o -name "libmqss_test_multicore_device_*.so" | grep -q .'
+
+      - name: Subproject default leaves the Driver off
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "${{ github.workspace }}":/workspace -w /workspace \
+            mqss-submitter-dev sh -c '
+              cmake -S tests/package/subproject -B build-subproject -G Ninja \
+                -DMQSS_SUBMITTER_SOURCE_DIR=/workspace'
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build dev image
+        run: docker build -t mqss-submitter-dev -f .devcontainer/Dockerfile .
+
+      - name: Build
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "${{ github.workspace }}":/workspace -w /workspace \
+            mqss-submitter-dev sh -c 'cmake -S . -B build -G Ninja && cmake --build build'
+
+      - name: Install layout and consumer project
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "${{ github.workspace }}":/workspace -w /workspace \
+            mqss-submitter-dev sh tests/package/check-package.sh build package-check
+
   pre-commit:
     runs-on: ubuntu-latest
     steps:

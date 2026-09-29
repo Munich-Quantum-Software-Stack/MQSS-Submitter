@@ -5,72 +5,62 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
+#include <algorithm>
+#include <array>
 #include <internal/PayloadFormat.h>
 #include <mqss/protocol/v1/messages.pb.h>
 #include <optional>
 
 namespace mqss::submitter::internal {
+namespace {
 
-// Cases 0-8 mirror QDMI_PROGRAM_FORMAT_T's QASM2..IQMJSON enumerators,
-// stable across every supported Spec Version -- verified against every
-// vendored header in tests/qdmi/MirroredConstantsSignatureCheck.cpp. Case 9
-// (BATCHJOB) is genuinely version-gated (1.3.1+ only) and is instead
-// verified per-version in each AdapterDescriptor_X_Y_Z.cpp.
-mqss::protocol::v1::CircuitFormat circuitFormatForRawPayloadFormat(int raw) {
-  switch (raw) {
-  case 0:
-    return mqss::protocol::v1::CIRCUIT_FORMAT_QASM2;
-  case 1:
-    return mqss::protocol::v1::CIRCUIT_FORMAT_QASM3;
-  case 2:
-    return mqss::protocol::v1::CIRCUIT_FORMAT_QIRBASESTRING;
-  case 3:
-    return mqss::protocol::v1::CIRCUIT_FORMAT_QIRBASEMODULE;
-  case 4:
-    return mqss::protocol::v1::CIRCUIT_FORMAT_QIRADAPTIVESTRING;
-  case 5:
-    return mqss::protocol::v1::CIRCUIT_FORMAT_QIRADAPTIVEMODULE;
-  case 6:
-    return mqss::protocol::v1::CIRCUIT_FORMAT_CALIBRATION;
-  case 7:
-    return mqss::protocol::v1::CIRCUIT_FORMAT_QPY;
-  case 8:
-    return mqss::protocol::v1::CIRCUIT_FORMAT_IQMJSON;
-  case 9:
-    return mqss::protocol::v1::CIRCUIT_FORMAT_BATCHJOB;
-  default:
-    return mqss::protocol::v1::CIRCUIT_FORMAT_UNSPECIFIED;
-  }
+using mqss::protocol::v1::CircuitFormat;
+
+// One QDMI_PROGRAM_FORMAT_T value and the CircuitFormat it maps to.
+struct RawFormatMapping {
+  int raw = 0;
+  CircuitFormat format = CircuitFormat::CIRCUIT_FORMAT_UNSPECIFIED;
+};
+
+// QASM2..IQMJSON (0-8) are stable across every supported Spec Version --
+// verified against every vendored header in
+// tests/qdmi/MirroredConstantsSignatureCheck.cpp. BATCHJOB (9) exists from
+// 1.3.1 and is verified per-version in each AdapterDescriptor_X_Y_Z.cpp. Each
+// raw value is spelled out, not implied by position, and both conversion
+// directions use this one table. BATCHJOB only ever travels Driver -> caller
+// (Job::payloadFormat, Device::supportedPayloadFormats): Job::setPayload
+// refuses it, and Device::createBatchJob sets the raw value from the
+// descriptor's programFormatBatchJob instead.
+constexpr auto RawFormatMappings = std::to_array<RawFormatMapping>({
+    {.raw = 0, .format = CircuitFormat::CIRCUIT_FORMAT_QASM2},
+    {.raw = 1, .format = CircuitFormat::CIRCUIT_FORMAT_QASM3},
+    {.raw = 2, .format = CircuitFormat::CIRCUIT_FORMAT_QIRBASESTRING},
+    {.raw = 3, .format = CircuitFormat::CIRCUIT_FORMAT_QIRBASEMODULE},
+    {.raw = 4, .format = CircuitFormat::CIRCUIT_FORMAT_QIRADAPTIVESTRING},
+    {.raw = 5, .format = CircuitFormat::CIRCUIT_FORMAT_QIRADAPTIVEMODULE},
+    {.raw = 6, .format = CircuitFormat::CIRCUIT_FORMAT_CALIBRATION},
+    {.raw = 7, .format = CircuitFormat::CIRCUIT_FORMAT_QPY},
+    {.raw = 8, .format = CircuitFormat::CIRCUIT_FORMAT_IQMJSON},
+    {.raw = 9, .format = CircuitFormat::CIRCUIT_FORMAT_BATCHJOB},
+});
+
+} // namespace
+
+CircuitFormat circuitFormatForRawPayloadFormat(int raw) {
+  const auto *found =
+      std::ranges::find(RawFormatMappings, raw, &RawFormatMapping::raw);
+  return found == RawFormatMappings.end()
+             ? CircuitFormat::CIRCUIT_FORMAT_UNSPECIFIED
+             : found->format;
 }
 
-// The inverse mapping; see the verification note on
-// circuitFormatForRawPayloadFormat above.
-std::optional<int>
-rawPayloadFormatForCircuitFormat(mqss::protocol::v1::CircuitFormat format) {
-  switch (format) {
-  case mqss::protocol::v1::CIRCUIT_FORMAT_QASM2:
-    return 0;
-  case mqss::protocol::v1::CIRCUIT_FORMAT_QASM3:
-    return 1;
-  case mqss::protocol::v1::CIRCUIT_FORMAT_QIRBASESTRING:
-    return 2;
-  case mqss::protocol::v1::CIRCUIT_FORMAT_QIRBASEMODULE:
-    return 3;
-  case mqss::protocol::v1::CIRCUIT_FORMAT_QIRADAPTIVESTRING:
-    return 4;
-  case mqss::protocol::v1::CIRCUIT_FORMAT_QIRADAPTIVEMODULE:
-    return 5;
-  case mqss::protocol::v1::CIRCUIT_FORMAT_CALIBRATION:
-    return 6;
-  case mqss::protocol::v1::CIRCUIT_FORMAT_QPY:
-    return 7;
-  case mqss::protocol::v1::CIRCUIT_FORMAT_IQMJSON:
-    return 8;
-  case mqss::protocol::v1::CIRCUIT_FORMAT_BATCHJOB:
-    return 9;
-  default:
+std::optional<int> rawPayloadFormatForCircuitFormat(CircuitFormat format) {
+  const auto *found =
+      std::ranges::find(RawFormatMappings, format, &RawFormatMapping::format);
+  if (found == RawFormatMappings.end()) {
     return std::nullopt;
   }
+  return found->raw;
 }
 
 } // namespace mqss::submitter::internal

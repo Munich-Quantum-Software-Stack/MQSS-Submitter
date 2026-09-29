@@ -13,18 +13,17 @@
 
 namespace mqss::submitter {
 
-/// @brief The physical quantity a `ScaledValue` carries: which of
-/// the Device's scale factors applies to it -- `Length`
-/// (`LENGTHSCALEFACTOR`) or `Duration` (`DURATIONSCALEFACTOR`) directly, or
-/// `Speed` (`QDMI_OPERATION_PROPERTY_MEANSHUTTLINGSPEED`'s own composite of
-/// both: `LENGTHSCALEFACTOR / DURATIONSCALEFACTOR`).
+/// @brief The physical quantity a `ScaledValue` carries, which decides the
+/// Device scale factor applied to it: `Length` (`LENGTHSCALEFACTOR`),
+/// `Duration` (`DURATIONSCALEFACTOR`), or `Speed`
+/// (`LENGTHSCALEFACTOR / DURATIONSCALEFACTOR`, used by
+/// `QDMI_OPERATION_PROPERTY_MEANSHUTTLINGSPEED`).
 enum class Dimension { Length, Duration, Speed };
 
-/// @brief A QDMI property reported as a raw, unscaled integer together with
-/// its Device's scale factor and unit -- e.g. minimum atom
-/// distance. Carries both the raw value and the scaled, unit-tagged physical
-/// value simultaneously, so no caller re-derives the physical value from the
-/// raw one.
+/// @brief A QDMI property reported as a raw, unscaled integer, together with
+/// its Device's scale factor and unit (e.g. minimum atom distance). Carries
+/// both the raw value and the scaled physical value, so callers never
+/// re-derive one from the other.
 template <Dimension D> class ScaledValue {
 public:
   /// @brief Constructs a ScaledValue from its raw reading and the Device's

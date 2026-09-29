@@ -11,7 +11,6 @@
 
 namespace {
 
-using mqss::submitter::internal::ChildDeviceHandleKind;
 using mqss::submitter::internal::describeAdapter_1_3_3;
 
 TEST(AdapterDescriptor_1_3_3, ReportsEveryFeatureAdded1_3_3AndLater) {
@@ -23,8 +22,8 @@ TEST(AdapterDescriptor_1_3_3, ReportsEveryFeatureAdded1_3_3AndLater) {
   EXPECT_EQ(descriptor.jobPropertyQueuePosition, 4);
   EXPECT_TRUE(descriptor.hasBatchJobs);
   EXPECT_EQ(descriptor.programFormatBatchJob, 9);
-  EXPECT_EQ(descriptor.childDeviceHandleKind,
-            ChildDeviceHandleKind::SessionParameterOnly);
+  EXPECT_TRUE(descriptor.hasChildDevices);
+  EXPECT_EQ(descriptor.devicePropertyChildDevices, 16);
   EXPECT_TRUE(descriptor.hasReattachment);
 }
 

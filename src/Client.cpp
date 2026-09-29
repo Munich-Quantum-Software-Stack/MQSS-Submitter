@@ -48,15 +48,32 @@ std::expected<Device, Error> Client::openDevice(
     return std::unexpected(impl.error());
   }
 
+  // Prefer a uniquely named top-level Device. If there is none, a uniquely
+  // named Child Device remains directly openable.
   const auto &devices = (*impl)->devices();
-  const auto found = std::ranges::find(devices, deviceName,
-                                       &internal::DriverDeviceRecord::name);
-  if (found == devices.end()) {
+  const auto isTopLevelMatch =
+      [deviceName](const internal::DriverDeviceRecord &record) {
+        return record.name == deviceName && !record.parent.has_value();
+      };
+  auto matches = std::ranges::count_if(devices, isTopLevelMatch);
+  auto found = std::ranges::find_if(devices, isTopLevelMatch);
+  if (matches == 0) {
+    matches = std::ranges::count(devices, deviceName,
+                                 &internal::DriverDeviceRecord::name);
+    found = std::ranges::find(devices, deviceName,
+                              &internal::DriverDeviceRecord::name);
+  }
+  if (matches == 0) {
     return std::unexpected(Error{
         ErrorCode::NotFound, std::format("no Device named \"{}\" on Driver: {}",
                                          deviceName, driverPath.string())});
   }
-
+  if (matches > 1) {
+    return std::unexpected(
+        Error{ErrorCode::InvalidArgument,
+              std::format("more than one Device named \"{}\" on Driver: {}",
+                          deviceName, driverPath.string())});
+  }
   std::string deviceId =
       deviceConfig.deviceId.value_or(std::string(deviceName));
   return Device{std::string(deviceName), std::move(deviceId),

@@ -13,7 +13,7 @@
 
 namespace mqss::submitter::internal {
 
-/// @brief The real Adapter registry: one entry per SpecVersion this build
+/// @brief The Adapter registry: one entry per SpecVersion this build
 /// supports, each resolved to the `AdapterDescriptor` that version's
 /// `describeAdapter_*()` factory built. Defined in `SupportedAdapters.cpp`,
 /// not this header, since building it calls into per-version-TU factory

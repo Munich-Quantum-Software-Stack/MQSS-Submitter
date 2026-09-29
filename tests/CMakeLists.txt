@@ -14,12 +14,20 @@ add_executable(
   AdapterRegistryTest.cpp
   AllVersionsFixtureSmokeTest.cpp
   BootstrapTest.cpp
+  CheckedListReadTest.cpp
+  ChildDevicesLoadTest.cpp
+  ChildDevicesTest.cpp
+  ChildDiscoveryTest.cpp
+  DeviceAnswerValidationTest.cpp
   DevicePropertiesTest.cpp
+  DriverImplAllocationFailureTest.cpp
   DriverImplTest.cpp
   DriverLifecycleTest.cpp
   ErrorTest.cpp
   HandlesTest.cpp
+  InstrumentedScenarioTest.cpp
   JobLifecycleTest.cpp
+  JobPlacementTest.cpp
   ProbeIntegrationTest.cpp
   ProbeOptionsTest.cpp
   ProbePayloadsTest.cpp
@@ -27,6 +35,7 @@ add_executable(
   ReattachmentAndBatchJobsTest.cpp
   ResultsTest.cpp
   ScaledValueTest.cpp
+  ScopedTempPathTest.cpp
   SessionAuthTest.cpp
   SiteOperationPropertiesTest.cpp
   SpecVersionBootstrapTest.cpp)
@@ -55,9 +64,9 @@ add_library(mqss_test_instrumented_driver MODULE
 set_target_properties(mqss_test_instrumented_driver
                       PROPERTIES CXX_VISIBILITY_PRESET default)
 
-# Builds the real, vendored QDMI v1.3.3 example Driver/Device as real shared
-# libraries for the happy-path tests, and generates generated/FixturePaths.h
-# with both fixtures' build-time paths.
+# Builds the real, vendored QDMI example Driver/Device of every supported Spec
+# Version as real shared libraries for the happy-path tests, and generates
+# generated/FixturePaths.h with every fixture's build-time path.
 include(FetchQDMIExampleDriverFixture)
 target_include_directories(mqss_submitter_tests
                            PRIVATE ${MQSS_SUBMITTER_GENERATED_DIR})
@@ -68,11 +77,11 @@ include(GoogleTest)
 gtest_discover_tests(mqss_submitter_tests)
 
 # Exhaustiveness check: each src/internal/adapters/AdapterDescriptor_*.cpp
-# static_asserts its version's real header against the recorded enumerator
-# values and _MAX sentinels above -- building `mqss_submitter` (which `check`
-# already depends on) exercises all of them; no separate target needed.
+# static_asserts its recorded enumerator values and _MAX sentinels against its
+# version's real header, so building `mqss_submitter` (which `check` depends on)
+# exercises all of them; no separate target is needed.
 
-# Frozen bootstrap subset assumes 5 function signatures are identical across
+# The frozen bootstrap subset assumes 5 function signatures are identical across
 # every supported Spec Version. Compile the same static_assert-only source once
 # per version, each against that version's own vendored header, so a future
 # divergence fails the build instead of surfacing as a crash inside vendor code.
@@ -102,10 +111,9 @@ foreach(_qdmi_version IN LISTS MQSS_SUBMITTER_QDMI_VERSIONS)
   add_dependencies(mirrored_constants_signature_checks ${_check_target})
 endforeach()
 
-# Core mechanism: an entry gated to a Spec Version band the active filter isn't
-# compiled under must be genuinely unnameable, not merely unused. Proven
-# generically here with fake versions, at configure time, before build real
-# per-version mapping tables on the same pattern.
+# The per-version mapping tables rely on this: an entry gated to a Spec Version
+# band the active filter isn't compiled under must be unnameable, not merely
+# unused. Checked here at configure time with fake versions, in both directions.
 try_compile(
   MQSS_ADAPTER_MAPPING_TABLE_COMPILES_UNDER_NEWER_FILTER SOURCES
   ${PROJECT_SOURCE_DIR}/tests/AdapterMappingTableFilterCheck.cpp
@@ -126,4 +134,46 @@ if(MQSS_ADAPTER_MAPPING_TABLE_LEAKS_TO_OLDER_FILTER)
     FATAL_ERROR
       "AdapterMappingTableFilterCheck: a newer-only entry compiled successfully under an older version filter -- preprocessor filtering is broken"
   )
+endif()
+
+# The mqss-qdmi-driver tests and their device library fixtures exist only when
+# the Driver is built.
+if(MQSS_SUBMITTER_BUILD_DRIVER)
+  # The multicore test device library: a Parent Device with two Child Devices,
+  # device prefix MC. Built per Spec Version, plus a 1.3.3 variant without the
+  # re-attachment symbol. A real dlopen-able MODULE, like the
+  # InstrumentedDriver.
+  function(mqss_add_multicore_device target qdmi_version reattachment)
+    string(REGEX REPLACE "^v" "" _spec_version "${qdmi_version}")
+    add_library(${target} MODULE fixtures/MulticoreDevice.cpp)
+    target_link_libraries(${target} PRIVATE qdmi::${qdmi_version})
+    target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+    target_compile_features(${target} PRIVATE cxx_std_23)
+    target_compile_definitions(
+      ${target} PRIVATE MQSS_MULTICORE_SPEC_VERSION="${_spec_version}"
+                        MQSS_MULTICORE_HAS_REATTACHMENT=${reattachment})
+    set_target_properties(${target} PROPERTIES CXX_VISIBILITY_PRESET default)
+  endfunction()
+  mqss_add_multicore_device(mqss_test_multicore_device_v1_3_2 v1.3.2 0)
+  mqss_add_multicore_device(mqss_test_multicore_device_v1_3_3 v1.3.3 1)
+  mqss_add_multicore_device(mqss_test_multicore_device_v1_3_3_no_reattachment
+                            v1.3.3 0)
+
+  # The library's end-to-end tests over the real Driver and multicore device.
+  # They join mqss_submitter_tests only when the Driver is built.
+  target_sources(
+    mqss_submitter_tests
+    PRIVATE ChildDevicesEndToEndTest.cpp JobPlacementEndToEndTest.cpp
+            ProbePlacementTest.cpp)
+  target_compile_definitions(
+    mqss_submitter_tests
+    PRIVATE
+      MQSS_TEST_E2E_DRIVER_PATH="$<TARGET_FILE:mqss_qdmi_driver_v1_3_3>"
+      MQSS_TEST_E2E_MULTICORE_PATH="$<TARGET_FILE:mqss_test_multicore_device_v1_3_3>"
+      MQSS_TEST_E2E_MULTICORE_V1_3_2_PATH="$<TARGET_FILE:mqss_test_multicore_device_v1_3_2>"
+  )
+  add_dependencies(
+    mqss_submitter_tests mqss_qdmi_driver_v1_3_3
+    mqss_test_multicore_device_v1_3_3 mqss_test_multicore_device_v1_3_2)
+  add_subdirectory(driver)
 endif()

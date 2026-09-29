@@ -48,9 +48,8 @@ struct SessionConfig {
 /// @brief Options for `Client::openDevice`, controlling the opened Device
 /// itself rather than the Driver session it is opened through.
 struct DeviceConfig {
-  /// @brief The caller-supplied Device ID. Defaults to the
-  /// opened Device's name when absent -- this library never mints a Device
-  /// ID on a caller's behalf beyond that default.
+  /// @brief The caller-supplied Device ID. Defaults to the opened Device's
+  /// name when absent; the library never generates one.
   std::optional<std::string> deviceId;
 };
 
@@ -82,13 +81,20 @@ public:
              const SessionConfig &sessionConfig);
 
   /// @brief Loads the Driver at `driverPath` and opens the Device
-  /// it reports named `deviceName`.
+  /// it reports named `deviceName`, preferring a uniquely matching top-level
+  /// Device. When no top-level Device has that name, a uniquely matching Child
+  /// Device may be opened. Fails with `ErrorCode::NotFound` if no applicable
+  /// Device has that name and `ErrorCode::InvalidArgument` if the matching
+  /// top-level Devices, or Child Devices when no top-level Device matches, are
+  /// ambiguous. Such Devices stay reachable through `Driver::devices()` and
+  /// `Device::children()`.
   /// @param driverPath Filesystem path to the Driver library.
   /// @param deviceName The Driver-reported Device name to open.
   /// @param sessionConfig Caller-supplied session configuration -- ignored,
   /// credentials included, when an already-loaded Driver at this canonical
   /// path is reused, the same as `loadDriver`.
-  /// @param deviceConfig Caller-supplied Device configuration.
+  /// @param deviceConfig Caller-supplied Device configuration; its Device
+  /// ID applies to a Child Device too.
   /// @return The opened Device, or the `Error` explaining why it could not
   /// be opened.
   [[nodiscard]] std::expected<Device, Error>

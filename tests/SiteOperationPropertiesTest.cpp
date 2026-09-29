@@ -6,17 +6,17 @@
  */
 
 // Exercised against the real, vendored QDMI v1.3.3 example Driver/Device's
-// Sites and its "cx" Operation, which happens to make both a Site metric
-// (T1) and an Operation metric (duration) round-trip through a genuinely
-// non-unit duration scale factor (0.001) -- no fabricated data needed for
-// core scaling requirement. The InstrumentedDriver double
-// (tests/fixtures/InstrumentedDriver.cpp) only stands in for
-// meanShuttlingSpeed's composite length/duration scaling, which the real
-// example Device never implements.
+// Sites and its "cx" Operation. Both a Site metric (T1) and an Operation
+// metric (duration) round-trip through its non-unit duration scale factor
+// (0.001), so the scaling needs no fabricated data. The InstrumentedDriver
+// double (tests/fixtures/InstrumentedDriver.cpp) only stands in for what the
+// real example Device never implements: a Site's coordinates/extents, and
+// meanShuttlingSpeed's composite length/duration scaling.
 
 #include "fixtures/ScopedQdmiConf.h"
 
 #include <cstdint>
+#include <expected>
 #include <generated/FixturePaths.h>
 #include <gtest/gtest.h>
 #include <mqss/submitter/Client.h>
@@ -32,29 +32,31 @@ namespace {
 
 using mqss::submitter::Client;
 using mqss::submitter::Device;
+using mqss::submitter::Error;
 using mqss::submitter::ErrorCode;
 using mqss::submitter::Operation;
 using mqss::submitter::Site;
+using mqss::submitter::testing::fixtures::currentQdmiConf;
 using mqss::submitter::testing::fixtures::kExampleDriverV133Path;
 using mqss::submitter::testing::fixtures::kInstrumentedDriverPath;
+using mqss::submitter::testing::fixtures::kQdmiConfStartingValues;
 using mqss::submitter::testing::fixtures::ScopedQdmiConf;
 
 constexpr const char *kRealDeviceName = "C++ Device with 5 qubits";
 constexpr const char *kInstrumentedDeviceName = "Instrumented Fake Device";
 
-Device openRealDevice() {
-  static const ScopedQdmiConf scopedConf;
-  static Client client;
-  auto result =
-      client.openDevice(kExampleDriverV133Path, kRealDeviceName, {}, {});
-  return std::move(*result);
+std::expected<Device, Error> openRealDevice() {
+  // The example Driver reads $QDMI_CONF only while it loads, so the
+  // override lasts for this open alone.
+  const ScopedQdmiConf scopedConf;
+  Client client;
+  return client.openDevice(kExampleDriverV133Path, kRealDeviceName, {}, {});
 }
 
-Device openInstrumentedDevice() {
-  static Client client;
-  auto result = client.openDevice(kInstrumentedDriverPath,
-                                  kInstrumentedDeviceName, {}, {});
-  return std::move(*result);
+std::expected<Device, Error> openInstrumentedDevice() {
+  Client client;
+  return client.openDevice(kInstrumentedDriverPath, kInstrumentedDeviceName, {},
+                           {});
 }
 
 // The real example Device's cx Operation applies to the same (from, to)
@@ -70,9 +72,10 @@ std::vector<Site> firstCouplingMapSitePair(Device &device) {
 // --- Site properties ---
 
 TEST(SiteProperties, SitesReturnsFiveSitesIndexedZeroToFourOnTheRealDevice) {
-  Device device = openRealDevice();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
 
-  const auto sites = device.sites();
+  const auto sites = device->sites();
 
   ASSERT_TRUE(sites.has_value());
   ASSERT_EQ(sites->size(), 5U);
@@ -85,8 +88,9 @@ TEST(SiteProperties, SitesReturnsFiveSitesIndexedZeroToFourOnTheRealDevice) {
 
 TEST(SiteProperties,
      T1RoundTripsRawAndScaledWithTheRealDevicesNonUnitDurationScaleFactor) {
-  Device device = openRealDevice();
-  auto sites = device.sites();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto sites = device->sites();
   ASSERT_TRUE(sites.has_value());
 
   const auto t1 = (*sites)[0].t1();
@@ -99,8 +103,9 @@ TEST(SiteProperties,
 
 TEST(SiteProperties,
      T2RoundTripsRawAndScaledWithTheRealDevicesNonUnitDurationScaleFactor) {
-  Device device = openRealDevice();
-  auto sites = device.sites();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto sites = device->sites();
   ASSERT_TRUE(sites.has_value());
 
   const auto t2 = (*sites)[0].t2();
@@ -112,8 +117,9 @@ TEST(SiteProperties,
 }
 
 TEST(SiteProperties, ModuleIndexIsPresentAndZeroOnTheRealDevice) {
-  Device device = openRealDevice();
-  auto sites = device.sites();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto sites = device->sites();
   ASSERT_TRUE(sites.has_value());
 
   const auto moduleIndex = (*sites)[0].moduleIndex();
@@ -122,11 +128,12 @@ TEST(SiteProperties, ModuleIndexIsPresentAndZeroOnTheRealDevice) {
   EXPECT_EQ(*moduleIndex, 0U);
 }
 
-// Core: the real example Device never reports NAME for its Sites, so
-// this is a normal, absent outcome -- not an Error.
+// The real example Device never reports NAME for its Sites, so this is a
+// normal, absent outcome -- not an Error.
 TEST(SiteProperties, NameIsAbsentOnTheRealDeviceWhichDoesNotReportIt) {
-  Device device = openRealDevice();
-  auto sites = device.sites();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto sites = device->sites();
   ASSERT_TRUE(sites.has_value());
 
   const auto name = (*sites)[0].name();
@@ -135,8 +142,9 @@ TEST(SiteProperties, NameIsAbsentOnTheRealDeviceWhichDoesNotReportIt) {
 }
 
 TEST(SiteProperties, XyzCoordinatesAreAbsentOnTheRealDevice) {
-  Device device = openRealDevice();
-  auto sites = device.sites();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto sites = device->sites();
   ASSERT_TRUE(sites.has_value());
 
   EXPECT_FALSE((*sites)[0].xCoordinate().has_value());
@@ -145,16 +153,18 @@ TEST(SiteProperties, XyzCoordinatesAreAbsentOnTheRealDevice) {
 }
 
 TEST(SiteProperties, IsZoneIsAbsentOnTheRealDevice) {
-  Device device = openRealDevice();
-  auto sites = device.sites();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto sites = device->sites();
   ASSERT_TRUE(sites.has_value());
 
   EXPECT_FALSE((*sites)[0].isZone().has_value());
 }
 
 TEST(SiteProperties, XyzExtentsAreAbsentOnTheRealDevice) {
-  Device device = openRealDevice();
-  auto sites = device.sites();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto sites = device->sites();
   ASSERT_TRUE(sites.has_value());
 
   EXPECT_FALSE((*sites)[0].xExtent().has_value());
@@ -163,20 +173,59 @@ TEST(SiteProperties, XyzExtentsAreAbsentOnTheRealDevice) {
 }
 
 TEST(SiteProperties, SubmoduleIndexIsAbsentOnTheRealDevice) {
-  Device device = openRealDevice();
-  auto sites = device.sites();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto sites = device->sites();
   ASSERT_TRUE(sites.has_value());
 
   EXPECT_FALSE((*sites)[0].submoduleIndex().has_value());
+}
+
+// The real example Device reports no coordinates or extents, so these
+// exercise the InstrumentedDriver's injected Site instead: a negative
+// coordinate proves the signed wire type survives, and both must pick up the
+// Device's length (not duration) scale factor and unit.
+TEST(
+    SiteProperties,
+    NegativeXCoordinateRoundTripsThroughTheLengthScaleOnTheInstrumentedDriver) {
+  auto device = openInstrumentedDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto sites = device->sites();
+  ASSERT_TRUE(sites.has_value());
+  ASSERT_EQ(sites->size(), 1U);
+
+  const auto xCoordinate = (*sites)[0].xCoordinate();
+
+  ASSERT_TRUE(xCoordinate.has_value());
+  EXPECT_DOUBLE_EQ(xCoordinate->raw(), -40.0);
+  EXPECT_DOUBLE_EQ(xCoordinate->scaled(), -0.4);
+  EXPECT_EQ(xCoordinate->unit(), "um");
+}
+
+TEST(SiteProperties,
+     XExtentRoundTripsThroughTheLengthScaleOnTheInstrumentedDriver) {
+  auto device = openInstrumentedDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto sites = device->sites();
+  ASSERT_TRUE(sites.has_value());
+  ASSERT_EQ(sites->size(), 1U);
+
+  const auto xExtent = (*sites)[0].xExtent();
+
+  ASSERT_TRUE(xExtent.has_value());
+  EXPECT_DOUBLE_EQ(xExtent->raw(), 30.0);
+  EXPECT_DOUBLE_EQ(xExtent->scaled(), 0.3);
+  EXPECT_EQ(xExtent->unit(), "um");
 }
 
 // --- Operation properties ---
 
 TEST(OperationProperties,
      OperationsReturnsTheRealDevicesFourOperationsNamedInOrder) {
-  Device device = openRealDevice();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
 
-  const auto operations = device.operations();
+  const auto operations = device->operations();
 
   ASSERT_TRUE(operations.has_value());
   ASSERT_EQ(operations->size(), 4U);
@@ -189,11 +238,12 @@ TEST(OperationProperties,
 }
 
 TEST(OperationProperties, NameIsCxRegardlessOfSiteSet) {
-  Device device = openRealDevice();
-  auto operations = device.operations();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   const Operation &cx = (*operations)[3];
-  const auto pair = firstCouplingMapSitePair(device);
+  const auto pair = firstCouplingMapSitePair(*device);
 
   const auto siteAgnostic = cx.name();
   const auto withSites = cx.name(pair);
@@ -205,11 +255,12 @@ TEST(OperationProperties, NameIsCxRegardlessOfSiteSet) {
 }
 
 TEST(OperationProperties, IsZonedIsFalseRegardlessOfSiteSet) {
-  Device device = openRealDevice();
-  auto operations = device.operations();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   const Operation &cx = (*operations)[3];
-  const auto pair = firstCouplingMapSitePair(device);
+  const auto pair = firstCouplingMapSitePair(*device);
 
   const auto siteAgnostic = cx.isZoned();
   const auto withSites = cx.isZoned(pair);
@@ -221,11 +272,12 @@ TEST(OperationProperties, IsZonedIsFalseRegardlessOfSiteSet) {
 }
 
 TEST(OperationProperties, ParametersNumIsZeroRegardlessOfSiteSet) {
-  Device device = openRealDevice();
-  auto operations = device.operations();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   const Operation &cx = (*operations)[3];
-  const auto pair = firstCouplingMapSitePair(device);
+  const auto pair = firstCouplingMapSitePair(*device);
 
   const auto siteAgnostic = cx.parametersNum();
   const auto withSites = cx.parametersNum(pair);
@@ -239,11 +291,12 @@ TEST(OperationProperties, ParametersNumIsZeroRegardlessOfSiteSet) {
 TEST(
     OperationProperties,
     DurationRoundTripsRawAndScaledWithTheRealDevicesNonUnitDurationScaleFactorRegardlessOfSiteSet) {
-  Device device = openRealDevice();
-  auto operations = device.operations();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   const Operation &cx = (*operations)[3];
-  const auto pair = firstCouplingMapSitePair(device);
+  const auto pair = firstCouplingMapSitePair(*device);
 
   const auto siteAgnostic = cx.duration();
   const auto withSites = cx.duration(pair);
@@ -261,11 +314,12 @@ TEST(
 // The real Device only reports QUBITSNUM site-agnostically.
 TEST(OperationProperties,
      OperandSiteCountIsOnlyAvailableSiteAgnosticallyOnTheRealDevice) {
-  Device device = openRealDevice();
-  auto operations = device.operations();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   const Operation &cx = (*operations)[3];
-  const auto pair = firstCouplingMapSitePair(device);
+  const auto pair = firstCouplingMapSitePair(*device);
 
   const auto siteAgnostic = cx.operandSiteCount();
   const auto withSites = cx.operandSiteCount(pair);
@@ -276,15 +330,16 @@ TEST(OperationProperties,
   EXPECT_EQ(withSites.error().code(), ErrorCode::NotSupported);
 }
 
-// Core, direction two: the real Device only reports FIDELITY for a
-// specific Site pair -- confirming both calls go through the same accessor.
+// The converse: the real Device only reports FIDELITY for a specific Site
+// pair -- confirming both calls go through the same accessor.
 TEST(OperationProperties,
      FidelityIsOnlyAvailableForASpecificSiteSetOnTheRealDevice) {
-  Device device = openRealDevice();
-  auto operations = device.operations();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   const Operation &cx = (*operations)[3];
-  const auto pair = firstCouplingMapSitePair(device);
+  const auto pair = firstCouplingMapSitePair(*device);
 
   const auto siteAgnostic = cx.fidelity();
   const auto withSites = cx.fidelity(pair);
@@ -297,11 +352,12 @@ TEST(OperationProperties,
 
 TEST(OperationProperties,
      SitesPropertyReturnsTheCouplingMapRegardlessOfSiteSet) {
-  Device device = openRealDevice();
-  auto operations = device.operations();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   const Operation &cx = (*operations)[3];
-  const auto pair = firstCouplingMapSitePair(device);
+  const auto pair = firstCouplingMapSitePair(*device);
 
   const auto siteAgnostic = cx.sites();
   const auto withSites = cx.sites(pair);
@@ -317,11 +373,12 @@ TEST(OperationProperties,
 }
 
 TEST(OperationProperties, InteractionRadiusIsNotSupportedOnTheRealDevice) {
-  Device device = openRealDevice();
-  auto operations = device.operations();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   const Operation &cx = (*operations)[3];
-  const auto pair = firstCouplingMapSitePair(device);
+  const auto pair = firstCouplingMapSitePair(*device);
 
   const auto siteAgnostic = cx.interactionRadius();
   const auto withSites = cx.interactionRadius(pair);
@@ -333,11 +390,12 @@ TEST(OperationProperties, InteractionRadiusIsNotSupportedOnTheRealDevice) {
 }
 
 TEST(OperationProperties, BlockingRadiusIsNotSupportedOnTheRealDevice) {
-  Device device = openRealDevice();
-  auto operations = device.operations();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   const Operation &cx = (*operations)[3];
-  const auto pair = firstCouplingMapSitePair(device);
+  const auto pair = firstCouplingMapSitePair(*device);
 
   const auto siteAgnostic = cx.blockingRadius();
   const auto withSites = cx.blockingRadius(pair);
@@ -349,11 +407,12 @@ TEST(OperationProperties, BlockingRadiusIsNotSupportedOnTheRealDevice) {
 }
 
 TEST(OperationProperties, IdlingFidelityIsNotSupportedOnTheRealDevice) {
-  Device device = openRealDevice();
-  auto operations = device.operations();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   const Operation &cx = (*operations)[3];
-  const auto pair = firstCouplingMapSitePair(device);
+  const auto pair = firstCouplingMapSitePair(*device);
 
   const auto siteAgnostic = cx.idlingFidelity();
   const auto withSites = cx.idlingFidelity(pair);
@@ -365,8 +424,9 @@ TEST(OperationProperties, IdlingFidelityIsNotSupportedOnTheRealDevice) {
 }
 
 TEST(OperationProperties, MeanShuttlingSpeedIsNotSupportedOnTheRealDevice) {
-  Device device = openRealDevice();
-  auto operations = device.operations();
+  auto device = openRealDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   const Operation &cx = (*operations)[3];
 
@@ -376,16 +436,16 @@ TEST(OperationProperties, MeanShuttlingSpeedIsNotSupportedOnTheRealDevice) {
   EXPECT_EQ(speed.error().code(), ErrorCode::NotSupported);
 }
 
-// Core deliverable: mean shuttling speed's composite
-// length-scale/duration-scale formula round-trips correctly. The real
-// example Device never reports this property, so this exercises the
-// InstrumentedDriver's injected Operation instead (DevicePropertiesTest.cpp's
-// own precedent for MINATOMDISTANCE).
+// Mean shuttling speed, whose scale combines the length and duration scale
+// factors, round-trips correctly. The real example Device never reports this
+// property, so this uses the InstrumentedDriver's injected Operation, as
+// DevicePropertiesTest.cpp does for MINATOMDISTANCE.
 TEST(
     OperationProperties,
     MeanShuttlingSpeedRoundTripsRawAndScaledWithACompositeUnitOnTheInstrumentedDriver) {
-  Device device = openInstrumentedDevice();
-  auto operations = device.operations();
+  auto device = openInstrumentedDevice();
+  ASSERT_TRUE(device.has_value()) << device.error().message();
+  auto operations = device->operations();
   ASSERT_TRUE(operations.has_value());
   ASSERT_EQ(operations->size(), 1U);
 
@@ -395,6 +455,25 @@ TEST(
   EXPECT_DOUBLE_EQ(speed->raw(), 250.0);
   EXPECT_DOUBLE_EQ(speed->scaled(), 2.5);
   EXPECT_EQ(speed->unit(), "um/us");
+}
+
+// --- The real-Device helper leaves QDMI_CONF as it found it ---
+
+TEST(SiteProperties, RealDeviceHelperRestoresQdmiConfAndLoadsItsOwnConfig) {
+  for (const char *startingValue : kQdmiConfStartingValues) {
+    SCOPED_TRACE(startingValue == nullptr ? "QDMI_CONF unset" : startingValue);
+    const ScopedQdmiConf start{startingValue};
+    const auto before = currentQdmiConf();
+
+    // Released at the end of the iteration, before the next open.
+    const auto device = openRealDevice();
+
+    EXPECT_EQ(currentQdmiConf(), before);
+    ASSERT_TRUE(device.has_value()) << device.error().message();
+    const auto version = device->libraryVersion();
+    ASSERT_TRUE(version.has_value()) << version.error().message();
+    EXPECT_EQ(*version, "1.3.3");
+  }
 }
 
 } // namespace

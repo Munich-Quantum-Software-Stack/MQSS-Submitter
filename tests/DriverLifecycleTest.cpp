@@ -13,6 +13,7 @@
 // way to expose those counts.
 
 #include "fixtures/ScopedQdmiConf.h"
+#include "fixtures/ScopedTempPath.h"
 
 #include <filesystem>
 #include <fstream>
@@ -27,6 +28,7 @@ using mqss::submitter::DeviceConfig;
 using mqss::submitter::ErrorCode;
 using mqss::submitter::testing::fixtures::kExampleDriverV133Path;
 using mqss::submitter::testing::fixtures::ScopedQdmiConf;
+using mqss::submitter::testing::fixtures::ScopedTempPath;
 
 constexpr const char *kRealDeviceName = "C++ Device with 5 qubits";
 
@@ -70,25 +72,25 @@ TEST(DriverLifecycle, OpeningAnUnknownDeviceNameIsRefused) {
 // (Client.LoadDriverOnNonexistentPathReturnsLibNotFound, HandlesTest.cpp).
 TEST(DriverLifecycle,
      LoadingAnExistingNonLibraryFileIsRefusedDistinctFromNotFound) {
-  const std::filesystem::path garbage =
+  const ScopedTempPath garbage{
       std::filesystem::temp_directory_path() /
-      "mqss-submitter-driver-lifecycle-test-garbage.txt";
+      "mqss-submitter-driver-lifecycle-test-garbage.txt"};
   {
-    std::ofstream file(garbage);
+    std::ofstream file(garbage.path());
     file << "not a shared library";
   }
   Client client;
 
-  const auto result = client.loadDriver(garbage, {});
+  const auto result = client.loadDriver(garbage.path(), {});
 
   ASSERT_FALSE(result.has_value());
   EXPECT_EQ(result.error().code(), ErrorCode::InvalidArgument);
   EXPECT_NE(result.error().code(), ErrorCode::LibNotFound);
-  std::filesystem::remove(garbage);
 }
 
 // Just confirms the generated path resolves to a real, loadable file -- the
-// full behavioral proof is the cross-version smoke test.
+// full behavioral proof is AllVersionsFixtureSmokeTest.cpp for 1.2.0 through
+// 1.3.2, and the 1.3.3 happy-path tests (e.g. JobLifecycleTest.cpp) for 1.3.3.
 TEST(DriverLifecycle, RealExampleFixtureExistsForEveryVersion1_2_0) {
   std::ifstream file(
       mqss::submitter::testing::fixtures::kExampleDriverV1_2_0Path);

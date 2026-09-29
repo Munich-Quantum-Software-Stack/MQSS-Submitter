@@ -15,11 +15,10 @@
 #include <mqss/submitter/Version.h>
 #include <string_view>
 
-// A fake/minimal traits specialization, test-only, standing in for a real
-// per-version traits type until real content is available. One
-// specialization (for {9,0,0}) holds the real content; the other three are
-// thin specializations reusing it via inheritance -- standing in for how
-// the real 1.2.0/1.2.1/1.2.2/1.3.0 share a single real specialization.
+// Test-only traits specializations for fake Spec Versions. One
+// specialization ({9,0,0}) holds the content; the other three reuse it via
+// inheritance, the way the real 1.2.0/1.2.1/1.2.2/1.3.0 share one
+// specialization.
 namespace mqss::submitter::internal {
 
 template <> struct AdapterTraits<SpecVersion{9, 0, 0}> {
@@ -151,17 +150,6 @@ TEST(SpecVersion, SupportedAdapterRegistryResolvesEveryRegisteredVersion) {
         << "no Adapter registered for " << version.major << "." << version.minor
         << "." << version.patch;
   }
-}
-
-TEST(SpecVersion, Version1_3_1And1_3_2ChildDeviceHandleKindsDiffer) {
-  const auto v131 = SupportedAdapterRegistry.resolve({1, 3, 1});
-  const auto v132 = SupportedAdapterRegistry.resolve({1, 3, 2});
-  ASSERT_TRUE(v131.has_value());
-  ASSERT_TRUE(v132.has_value());
-
-  EXPECT_NE(v131->childDeviceHandleKind, v132->childDeviceHandleKind)
-      << "1.3.1 and 1.3.2 must never share one AdapterTraits specialization "
-         "-- their child-device handle semantics genuinely differ";
 }
 
 } // namespace

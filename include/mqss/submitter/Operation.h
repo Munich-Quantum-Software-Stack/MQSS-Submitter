@@ -29,9 +29,8 @@ struct RawDevice;
 
 /// @brief A move-only handle to one instruction in a Device's native
 /// instruction set (`QDMI_Operation`). Every accessor takes an optional
-/// Site set: the empty set (the default) means a site-agnostic
-/// query, a non-empty set scopes the query to those Sites -- the same
-/// accessor shape either way, never two parallel methods.
+/// Site set: the empty set (the default) means a site-agnostic query, and a
+/// non-empty set scopes the query to those Sites.
 class Operation {
 public:
   Operation(const Operation &) = delete;
@@ -162,10 +161,9 @@ private:
       : rawOperation_(rawOperation), rawDevice_(rawDevice),
         driver_(std::move(driver)) {}
 
-  /// @brief Resolves `siteSet` to the raw `QDMI_Site` handles underneath
-  /// it, the one piece of a `QDMI_device_query_operation_property` call
-  /// every accessor above needs but that requires Site's private raw
-  /// handle -- kept here as the sole place that reaches into it.
+  /// @brief Resolves `siteSet` to the raw `QDMI_Site` handles every
+  /// `QDMI_device_query_operation_property` call above needs. The only
+  /// place an Operation reads a Site's private raw handle.
   /// @param siteSet The Sites to scope a query to.
   /// @return The matching raw `QDMI_Site` handles, in the same order.
   [[nodiscard]] std::vector<void *>

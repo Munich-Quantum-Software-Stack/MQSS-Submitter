@@ -13,4 +13,17 @@ find_dependency(mqss REQUIRED)
 
 include("${CMAKE_CURRENT_LIST_DIR}/mqss-submitterTargets.cmake")
 
+# The mqss-qdmi-driver binaries are the optional `driver` install component,
+# with their own export set: MODULE libraries mqss::qdmi_driver_v1_3_2 and
+# mqss::qdmi_driver_v1_3_3. A consumer passes $<TARGET_FILE:...> to
+# Client::loadDriver; the library never loads a Driver implicitly.
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/mqss-submitter-driverTargets.cmake")
+  include("${CMAKE_CURRENT_LIST_DIR}/mqss-submitter-driverTargets.cmake")
+  set(mqss-submitter_driver_FOUND TRUE)
+else()
+  set(mqss-submitter_driver_FOUND FALSE)
+endif()
+
+# Fails a REQUIRED `driver` component that is not installed, and any other
+# required component name.
 check_required_components(mqss-submitter)

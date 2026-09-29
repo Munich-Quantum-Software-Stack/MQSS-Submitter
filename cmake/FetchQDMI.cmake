@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 # Fetches the QDMI headers for every supported Spec Version directly from
-# https://github.com/Munich-Quantum-Software-Stack/QDMI at build-configure time
+# https://github.com/Munich-Quantum-Software-Stack/QDMI at configure time.
 #
 # Produces one INTERFACE target per version, `qdmi::<version>`, whose include
 # path is that version's `include/` directory (so `#include "qdmi/client.h"`

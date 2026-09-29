@@ -14,6 +14,7 @@
 #include <mqss/submitter/Version.h>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -41,6 +42,9 @@ struct FakeDriver {
   bool hasDriverInit = true;
   bool hasDriverShutdown = true;
   bool sessionSetParameterShouldFail = false;
+  int sessionInitStatus = 0;
+  int devicesQueryStatus = 0;
+  std::size_t devicesByteSizeOverride = 0; // 0: deviceCount * sizeof(void*)
   int sessionFreeCallCount = 0;
 };
 
@@ -63,7 +67,9 @@ int fakeSessionSetParameter(void * /*session*/, int /*param*/,
   return activeFakeDriver->sessionSetParameterShouldFail ? 1 : 0;
 }
 
-int fakeSessionInit(void * /*session*/) { return 0; }
+int fakeSessionInit(void * /*session*/) {
+  return activeFakeDriver->sessionInitStatus;
+}
 
 void fakeSessionFree(void * /*session*/) {
   ++activeFakeDriver->sessionFreeCallCount;
@@ -73,14 +79,20 @@ int fakeSessionQuerySessionProperty(void * /*session*/, int /*prop*/,
                                     std::size_t size, void *value,
                                     std::size_t *sizeRet) {
   static int deviceMarker = 0;
+  if (activeFakeDriver->devicesQueryStatus < 0) {
+    return activeFakeDriver->devicesQueryStatus;
+  }
   const std::size_t deviceCount = activeFakeDriver->deviceCount;
-  const std::size_t byteSize = deviceCount * sizeof(void *);
+  const std::size_t byteSize = activeFakeDriver->devicesByteSizeOverride != 0
+                                   ? activeFakeDriver->devicesByteSizeOverride
+                                   : deviceCount * sizeof(void *);
   if (sizeRet != nullptr) {
     *sizeRet = byteSize;
   }
   if (value != nullptr) {
     std::vector<void *> devices(deviceCount, &deviceMarker);
-    std::memcpy(value, devices.data(), std::min(size, byteSize));
+    std::memcpy(value, devices.data(),
+                std::min(size, deviceCount * sizeof(void *)));
   }
   return 0;
 }
@@ -191,10 +203,10 @@ TEST(SpecVersionBootstrap, MissingSessionFreeIsRefusedNamingIt) {
             std::string::npos);
 }
 
-// Real Drivers (unlike this fake) refuse `QDMI_session_init` outright unless
-// a token -- possibly empty -- was set first (discovered wiring
-// against the real v1.3.3 example Driver). Session establishment must fail
-// cleanly, freeing the session it already allocated, if that call fails.
+// Some real Drivers (unlike this fake), such as the v1.3.3 example Driver,
+// refuse `QDMI_session_init` unless a token -- possibly empty -- was set
+// first. Session establishment must fail cleanly, freeing the session it
+// already allocated, if that call fails.
 TEST(SpecVersionBootstrap, SessionSetParameterFailureIsRefusedAndFreesSession) {
   FakeDriver driver{.sessionSetParameterShouldFail = true};
 
@@ -283,6 +295,80 @@ TEST(SpecVersionBootstrap, DisagreeingVersionAssertionIsRefusedNamingBoth) {
   EXPECT_EQ(result.error().code(), ErrorCode::InvalidArgument);
   EXPECT_NE(result.error().message().find("1.2.0"), std::string::npos);
   EXPECT_NE(result.error().message().find("1.3.3"), std::string::npos);
+}
+
+TEST(SpecVersionBootstrap, OverflowingVersionComponentIsRefusedNotWrapped) {
+  FakeDriver driver;
+  // 4294967297 == 2^32 + 1: without an overflow check it wraps to 1 and the
+  // string would match 1.3.3 exactly.
+  driver.libraryVersion = "4294967297.3.3";
+
+  const auto result = establishSpecVersion(makeResolver(driver));
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().code(), ErrorCode::InvalidArgument);
+  EXPECT_EQ(driver.sessionFreeCallCount, 1);
+}
+
+TEST(SpecVersionBootstrap, LargestUint32ComponentParsesAndIsUnsupported) {
+  FakeDriver driver;
+  driver.libraryVersion = "4294967295.3.3";
+
+  const auto result = establishSpecVersion(makeResolver(driver));
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().code(), ErrorCode::NotSupported);
+}
+
+TEST(SpecVersionBootstrap, SessionInitWarningCountsAsSuccess) {
+  FakeDriver driver;
+  driver.sessionInitStatus = 1; // QDMI_WARN_GENERAL
+
+  const auto result = establishSpecVersion(makeResolver(driver));
+
+  ASSERT_TRUE(result.has_value());
+  EXPECT_EQ(result->version, (SpecVersion{1, 3, 3}));
+  EXPECT_EQ(driver.sessionFreeCallCount, 0);
+}
+
+TEST(SpecVersionBootstrap, SessionInitFailureIsMappedToItsErrorCode) {
+  const std::vector<std::pair<int, ErrorCode>> cases{
+      {-9, ErrorCode::NotSupported},
+      {-8, ErrorCode::PermissionDenied},
+      {-1, ErrorCode::Fatal},
+  };
+  for (const auto &[status, code] : cases) {
+    FakeDriver driver;
+    driver.sessionInitStatus = status;
+
+    const auto result = establishSpecVersion(makeResolver(driver));
+
+    ASSERT_FALSE(result.has_value()) << status;
+    EXPECT_EQ(result.error().code(), code) << status;
+    EXPECT_EQ(driver.sessionFreeCallCount, 1) << status;
+  }
+}
+
+TEST(SpecVersionBootstrap, MalformedDevicesSizeFailsTheLoadAndFreesSession) {
+  FakeDriver driver;
+  driver.devicesByteSizeOverride = sizeof(void *) + 1;
+
+  const auto result = establishSpecVersion(makeResolver(driver));
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().code(), ErrorCode::Fatal);
+  EXPECT_EQ(driver.sessionFreeCallCount, 1);
+}
+
+TEST(SpecVersionBootstrap, FailingDevicesQueryKeepsItsErrorCode) {
+  FakeDriver driver;
+  driver.devicesQueryStatus = -8;
+
+  const auto result = establishSpecVersion(makeResolver(driver));
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().code(), ErrorCode::PermissionDenied);
+  EXPECT_EQ(driver.sessionFreeCallCount, 1);
 }
 
 } // namespace

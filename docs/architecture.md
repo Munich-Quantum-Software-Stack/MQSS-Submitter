@@ -13,8 +13,8 @@ generated-image file to keep in sync.
 
 `include/mqss/submitter/` is the only installed, public surface, and never
 transitively includes a QDMI header. Every QDMI type and per-version Adapter
-lives under `src/internal/`, split further so that **at most one translation
-unit ever includes any one Spec Version's vendored header** — this is what
+lives under `src/internal/`, split further so that **each translation unit
+includes headers from at most one QDMI Spec Version** — this is what
 lets incompatible Spec Versions coexist in the same process without their
 macros and enums colliding. The 1.2.1/1.2.2 members of the byte-identical
 1.2.0/1.2.1/1.2.2/1.3.0 family are omitted below for space; they follow the
@@ -112,7 +112,7 @@ classDiagram
         +supports(Capability) bool
         +createJob() Job
         +createJob(JobRequest) Job
-        +submitJob(JobRequest) Job
+        +submitJob(JobRequest, Placement) Job
         +retrieveJob(jobId) Job
         +createBatchJob(jobs) Job
     }
@@ -120,6 +120,7 @@ classDiagram
         +setPayload(format, payload)
         +setNumShots(numShots)
         +submit()
+        +workflow() Workflow
         +status() JobStatus
         +wait(timeout) JobStatus
         +counts() Counts
@@ -206,7 +207,7 @@ header as "canonical" without breaking the coexistence guarantee above.
 Two build-time mechanisms keep those numbers honest instead of trusting the
 transcription silently:
 
-- **Enumerators that genuinely vary by version** (e.g.
+- **Enumerators that vary by version** (e.g.
   `QDMI_PROGRAM_FORMAT_BATCHJOB`, only present from 1.3.1) become
   `AdapterDescriptor` fields, resolved once per version inside that
   version's own `AdapterDescriptor_X_Y_Z.cpp` — the one place allowed to
@@ -226,6 +227,77 @@ Adding a mirrored constant to shared code without a matching `static_assert`
 in that file is the one gap this doesn't catch automatically — see
 [`docs/adding-a-qdmi-version.md`](adding-a-qdmi-version.md) for the manual
 step this requires.
+
+## Child Devices: load-time discovery and mqss-qdmi-driver
+
+For Spec Version 1.3.1 and later, `DriverImpl` discovers Child Devices once,
+right after the version bootstrap and the `DEVICES` query. First it reads
+each Device's `CHILDDEVICES` with a checked list read. Then it checks each
+list on its own, then all lists against each other, and only then commits.
+The result is independent of the order of the lists. Records hold indices,
+never public handles, so `children()` builds `Device` handles on demand and
+no ownership cycle forms.
+
+```mermaid
+flowchart LR
+    B["bootstrap +\nDEVICES"] --> C["collect: CHILDDEVICES\nper Device (checked read)"]
+    C --> S["check each list:\nin DEVICES, well formed"]
+    S --> X["check lists together:\none parent, one level"]
+    X --> R["commit: accepted lists →\nparent/children indices"]
+    R --> D["Driver::devices(): top-level\nDevice::children(): accepted list\nor NotSupported"]
+```
+
+`drivers/mqss-qdmi-driver/` is a separate QDMI Driver: one `MODULE` per
+Spec Version, built from one source tree. It shares no code with the
+library. It gives each configured device library a device session for the
+Parent Device and one for each Child Device. It reports all of them in
+`DEVICES`, as the [Child Device rule](usage.md#child-devices) requires. It
+translates client Jobs to device Jobs, including batch lists, which it checks
+against a per-session registry and pins until every batch device Job holding
+a member is freed.
+
+```mermaid
+flowchart LR
+    App["mqss::submitter\n(Client/Driver/Device/Job)"] -->|"QDMI client\ninterface"| Drv["mqss-qdmi-driver\nv1.3.x"]
+    Drv -->|"device session\n(parent)"| Lib["device library\n(&lt;prefix&gt;_QDMI_device_*)"]
+    Drv -->|"device session per child\n(CHILDDEVICE set)"| Lib
+```
+
+## Job placement
+
+`Device::submitJob(request, placement)` forwards to `internal::JobPlacement`
+([`src/internal/JobPlacement.h`](../src/internal/JobPlacement.h)), a friend of
+`Device`, `Job` and `Placement`. It builds an ordered list of attempts from
+the placement and the Device's accepted child list, and runs them until one
+submits:
+
+```mermaid
+flowchart LR
+    S["submitJob(request,\nplacement)"] --> P{"placement,\nchild list"}
+    P -->|"Self, or no usable\nChild Devices"| SA["Standalone\non the Device"]
+    P -->|"Auto / On(child)"| C{"cached batch\nrefusal?"}
+    C -->|"no"| CB["ChildBatch: batch Job on the\nparent + member Job on the child"]
+    C -->|"yes: skip"| CS["ChildStandalone\non the child"]
+    CB -->|"failed before submit,\nor definitive refusal"| CS
+    CS -->|"same; Auto only"| SP["Standalone\non the parent"]
+    CB -->|"uncertain submit"| E["stop: combined Error"]
+    CS -->|"uncertain submit"| E
+```
+
+A definitive refusal is `NotSupported`, `InvalidArgument` or
+`NotImplemented`; any other submit error means the Device may have accepted
+the Job, so the chain stops rather than submit the Payload twice.
+
+A `ChildBatch` result is one `Job` handle owning both QDMI Jobs: the member
+in `rawJob_`, the batch in `batchRawJob_`. Control calls go to the batch Job,
+result and Payload calls to the member Job, and the batch Job is always freed
+first. Everything that allocates is built before the batch Job is submitted.
+
+Whether a Device accepts the batch format is cached on its
+`DriverDeviceRecord` (`batchJobs`) for as long as the `DriverImpl` lives, so
+every handle of that Device shares it. Both `supports(Capability::BatchJobs)`
+and the `ChildBatch` attempt write it; only a definitive answer
+(`NotSupported`/`InvalidArgument` or acceptance) is stored.
 
 ## Where to look next
 

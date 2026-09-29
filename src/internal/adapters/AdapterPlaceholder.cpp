@@ -5,11 +5,9 @@
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 
-// Every supported Spec Version currently has a real factory of its own
-// (see src/internal/adapters/AdapterDescriptor_*.cpp). This file is
-// deliberately QDMI-free and kept as the wiring point for a placeholder
-// factory should a future Spec Version be registered before its own
-// per-version header content is written.
+// Intentionally empty and QDMI-free: every supported Spec Version has its own
+// factory in src/internal/adapters/AdapterDescriptor_*.cpp. A Spec Version
+// registered before its Adapter is written gets a placeholder factory here.
 
 #include <internal/AdapterDescriptor.h>
 #include <internal/adapters/AdapterFactories.h>

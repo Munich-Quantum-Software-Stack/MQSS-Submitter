@@ -1,0 +1,18 @@
+mqss-qdmi-driver
+================
+
+src/qdmi_driver.h and src/qdmi_driver.cpp are derived from the QDMI example
+driver:
+
+  Repository: https://github.com/Munich-Quantum-Software-Stack/QDMI
+  Tag:        v1.3.3
+  Files:      examples/driver/qdmi_example_driver.h
+              examples/driver/qdmi_example_driver.cpp
+
+Copyright (c) 2024 - 2026 QDMI Maintainers
+Licensed under the Apache License v2.0 with LLVM Exceptions
+(SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception).
+
+Both files keep their upstream license header, and the license-tools
+pre-commit hook is configured to leave them alone. Their contents were
+rewritten for this Driver; later upstream fixes must be ported by hand.

@@ -27,8 +27,7 @@ struct RawDevice;
 
 /// @brief A move-only handle to one individually addressable physical
 /// location on a Device (`QDMI_Site`). Every metric is independently
-/// optional: an absent metric is a normal outcome, never an
-/// `Error`.
+/// optional: an absent metric is a normal outcome, never an `Error`.
 class Site {
 public:
   Site(const Site &) = delete;
@@ -38,7 +37,8 @@ public:
   ~Site() = default;
 
   /// @brief Returns the Site's unique index (`QDMI_SITE_PROPERTY_INDEX`),
-  /// used to address it in a program. Present for every Site.
+  /// used to address it in a Payload. QDMI requires every Site to report
+  /// one.
   /// @return The Site's index, or `std::nullopt` if it could not be read.
   [[nodiscard]] std::optional<std::uint64_t> index() const;
 

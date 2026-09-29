@@ -16,8 +16,10 @@
 #include <mqss/protocol/v1/messages.pb.h>
 #include <mqss/submitter/Error.h>
 #include <mqss/submitter/Job.h>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace mqss::submitter {
@@ -32,9 +34,9 @@ constexpr int JobParameterProgramFormat = 0;
 constexpr int JobParameterProgram = 1;
 constexpr int JobParameterShotsNum = 2;
 
-// QDMI_JOB_PROPERTY_T's enumerators. QUEUEPOSITION is 1.3.3-only; on every
-// other Spec Version this build never sends it (queuePosition() refuses
-// before making the call). Verified against every vendored header in
+// QDMI_JOB_PROPERTY_T's enumerators that are identical in every supported
+// Spec Version. QUEUEPOSITION (1.3.3+) is not among them: it comes from the
+// Adapter descriptor. Verified against every vendored header in
 // tests/qdmi/MirroredConstantsSignatureCheck.cpp.
 constexpr int JobPropertyId = 0;
 constexpr int JobPropertyProgramFormat = 1;
@@ -42,16 +44,17 @@ constexpr int JobPropertyProgram = 2;
 constexpr int JobPropertyShotsNum = 3;
 
 // QDMI_JOB_STATUS_T's enumerators, declared in exactly the same order as
-// `JobStatus` (Created=0 .. Canceled=5) -- QDMI additionally has FAILED=6,
-// which never surfaces as a `JobStatus`. Verified against every vendored
+// `JobStatus` (Created=0 .. Failed=6). Verified against every vendored
 // header in tests/qdmi/MirroredConstantsSignatureCheck.cpp.
 constexpr int QdmiJobStatusCreated = 0;
+constexpr int QdmiJobStatusFailed = 6;
 
 // QDMI_JOB_RESULT_T's enumerators this build implements, stable across every
 // supported Spec Version -- mirrored here, not included from any vendored
-// QDMI header. The remaining six enumerators are deliberately never sent
-// (accessors never call into QDMI at all). Verified against every vendored
-// header in tests/qdmi/MirroredConstantsSignatureCheck.cpp.
+// QDMI header. The six statevector and probability enumerators are never
+// sent: their accessors fail with NotSupported without calling into QDMI.
+// Verified against every vendored header in
+// tests/qdmi/MirroredConstantsSignatureCheck.cpp.
 constexpr int JobResultShots = 0;
 constexpr int JobResultHistKeys = 1;
 constexpr int JobResultHistValues = 2;
@@ -85,34 +88,53 @@ std::vector<std::string> splitCommaSeparated(const std::string &joined) {
 } // namespace
 
 void Job::freeRawJob() noexcept {
-  if (rawJob_ != nullptr && driver_ != nullptr) {
+  if (driver_ == nullptr) {
+    return;
+  }
+  if (batchRawJob_ != nullptr) {
+    driver_->jobFree()(batchRawJob_);
+  }
+  if (rawJob_ != nullptr) {
     driver_->jobFree()(rawJob_);
   }
 }
 
 Job::Job(Job &&other) noexcept
-    : rawJob_(other.rawJob_), driver_(std::move(other.driver_)),
-      retrieved_(other.retrieved_) {
-  other.rawJob_ = nullptr;
-}
+    : rawJob_(std::exchange(other.rawJob_, nullptr)),
+      batchRawJob_(std::exchange(other.batchRawJob_, nullptr)),
+      driver_(std::move(other.driver_)), retrieved_(other.retrieved_),
+      ready_(std::exchange(other.ready_, false)),
+      workflow_(std::exchange(other.workflow_, std::nullopt)) {}
 
 Job &Job::operator=(Job &&other) noexcept {
   if (this != &other) {
     freeRawJob();
-    rawJob_ = other.rawJob_;
+    rawJob_ = std::exchange(other.rawJob_, nullptr);
+    batchRawJob_ = std::exchange(other.batchRawJob_, nullptr);
     driver_ = std::move(other.driver_);
     retrieved_ = other.retrieved_;
-    other.rawJob_ = nullptr;
+    ready_ = std::exchange(other.ready_, false);
+    workflow_ = std::exchange(other.workflow_, std::nullopt);
   }
   return *this;
 }
 
 Job::~Job() { freeRawJob(); }
 
+Job Job::childBatch(Job &member, Job &batch) noexcept {
+  Job pair{std::exchange(member.rawJob_, nullptr), std::move(member.driver_)};
+  pair.batchRawJob_ = std::exchange(batch.rawJob_, nullptr);
+  const bool memberReady = std::exchange(member.ready_, false);
+  const bool batchReady = std::exchange(batch.ready_, false);
+  pair.ready_ = memberReady && batchReady;
+  pair.workflow_ = Workflow::ChildBatch;
+  return pair;
+}
+
 std::expected<std::string, Error> Job::id() const {
   const PropertyInvoke invoke = [this](std::size_t size, void *value,
                                        std::size_t *sizeRet) {
-    return driver_->jobQueryProperty()(rawJob_, JobPropertyId, size, value,
+    return driver_->jobQueryProperty()(controlJob(), JobPropertyId, size, value,
                                        sizeRet);
   };
   return queryStringProperty(invoke, "job id");
@@ -127,27 +149,66 @@ Job::setPayload(mqss::protocol::v1::CircuitFormat format,
               "cannot set payload on a re-attached job: QDMI forbids "
               "setting parameters on a retrieved job"});
   }
+  if (batchRawJob_ != nullptr) {
+    return std::unexpected(Error{ErrorCode::BadState,
+                                 "cannot set payload on a ChildBatch Job: "
+                                 "submitJob already submitted it"});
+  }
+  // A batch Payload is a list of Job handles that the Driver may dereference;
+  // caller-supplied bytes would be read as handles. Only
+  // Device::createBatchJob builds one, through setRawPayload.
+  if (format == mqss::protocol::v1::CIRCUIT_FORMAT_BATCHJOB) {
+    return std::unexpected(
+        Error{ErrorCode::InvalidArgument,
+              "payload format BATCHJOB is set by Device::createBatchJob, not "
+              "by setPayload"});
+  }
   const auto rawFormat = internal::rawPayloadFormatForCircuitFormat(format);
   if (!rawFormat) {
     return std::unexpected(
         Error{ErrorCode::InvalidArgument,
               "payload format has no QDMI counterpart to set"});
   }
-  const int rawFormatValue = *rawFormat;
-  const int status =
-      driver_->jobSetParameter()(rawJob_, JobParameterProgramFormat,
-                                 sizeof(rawFormatValue), &rawFormatValue);
+  return setRawPayload(*rawFormat, payload);
+}
+
+std::expected<void, Error> Job::setRawFormat(int rawFormat) {
+  ready_ = false;
+  const int status = driver_->jobSetParameter()(
+      rawJob_, JobParameterProgramFormat, sizeof(rawFormat), &rawFormat);
   if (status < 0) {
     return std::unexpected(
         Error{internal::errorCodeForQdmiStatus(status), "payload format"});
   }
+  return {};
+}
+
+std::expected<void, Error>
+Job::setRawProgram(const std::vector<std::byte> &payload) {
+  ready_ = false;
+  // An empty vector's data() is usually null, which QDMI reads as a support
+  // probe that sets nothing. Pass a non-null pointer instead, so the Driver
+  // sees an empty PROGRAM and decides.
+  static constexpr std::byte EmptyProgram{};
+  const void *programValue = payload.empty()
+                                 ? static_cast<const void *>(&EmptyProgram)
+                                 : static_cast<const void *>(payload.data());
   const int programStatus = driver_->jobSetParameter()(
-      rawJob_, JobParameterProgram, payload.size(), payload.data());
+      rawJob_, JobParameterProgram, payload.size(), programValue);
   if (programStatus < 0) {
     return std::unexpected(
         Error{internal::errorCodeForQdmiStatus(programStatus), "payload"});
   }
+  ready_ = true;
   return {};
+}
+
+std::expected<void, Error>
+Job::setRawPayload(int rawFormat, const std::vector<std::byte> &payload) {
+  if (auto formatSet = setRawFormat(rawFormat); !formatSet) {
+    return formatSet;
+  }
+  return setRawProgram(payload);
 }
 
 std::expected<void, Error> Job::setNumShots(std::uint64_t numShots) {
@@ -156,6 +217,11 @@ std::expected<void, Error> Job::setNumShots(std::uint64_t numShots) {
         Error{ErrorCode::BadState,
               "cannot set shot count on a re-attached job: QDMI forbids "
               "setting parameters on a retrieved job"});
+  }
+  if (batchRawJob_ != nullptr) {
+    return std::unexpected(Error{ErrorCode::BadState,
+                                 "cannot set shot count on a ChildBatch "
+                                 "Job: submitJob already submitted it"});
   }
   const int status = driver_->jobSetParameter()(rawJob_, JobParameterShotsNum,
                                                 sizeof(numShots), &numShots);
@@ -173,7 +239,21 @@ std::expected<void, Error> Job::submit() {
               "cannot submit a re-attached job: QDMI forbids submitting a "
               "retrieved job again"});
   }
-  const int status = driver_->jobSubmit()(rawJob_);
+  if (batchRawJob_ != nullptr) {
+    return std::unexpected(Error{
+        ErrorCode::BadState,
+        "cannot submit a ChildBatch Job: submitJob already submitted it"});
+  }
+  return submitControlJob();
+}
+
+std::expected<void, Error> Job::submitControlJob() {
+  if (!ready_) {
+    return std::unexpected(Error{ErrorCode::BadState,
+                                 "job submit: the Job's Payload is not "
+                                 "set, or its most recent update failed"});
+  }
+  const int status = driver_->jobSubmit()(controlJob());
   if (status < 0) {
     return std::unexpected(
         Error{internal::errorCodeForQdmiStatus(status), "job submit"});
@@ -183,21 +263,26 @@ std::expected<void, Error> Job::submit() {
 
 std::expected<JobStatus, Error> Job::status() const {
   int rawStatus = QdmiJobStatusCreated;
-  const int status = driver_->jobCheck()(rawJob_, &rawStatus);
+  const int status = driver_->jobCheck()(controlJob(), &rawStatus);
   if (status < 0) {
     return std::unexpected(
         Error{internal::errorCodeForQdmiStatus(status), "job status"});
   }
-  // QDMI_JOB_STATUS_T's enumerators (CREATED=0 .. CANCELED=5) are declared
-  // in exactly the same order as `JobStatus`; QDMI's further FAILED=6 never
-  // reaches here (a failed Job surfaces as an error on
-  // get_results, not as a status QDMI_job_check itself ever reports for a
-  // still-running Job).
+  // QDMI_JOB_STATUS_T's enumerators (CREATED=0 .. FAILED=6) are declared
+  // in exactly the same order as `JobStatus`. Any other value breaks QDMI's
+  // contract and is refused rather than cast.
+  if (rawStatus < QdmiJobStatusCreated || rawStatus > QdmiJobStatusFailed) {
+    return std::unexpected(
+        Error{ErrorCode::NotSupported,
+              std::format("job status: the Driver reported {}, which QDMI "
+                          "does not define",
+                          rawStatus)});
+  }
   return static_cast<JobStatus>(rawStatus);
 }
 
 std::expected<void, Error> Job::cancel() {
-  const int status = driver_->jobCancel()(rawJob_);
+  const int status = driver_->jobCancel()(controlJob());
   if (status < 0) {
     return std::unexpected(
         Error{internal::errorCodeForQdmiStatus(status), "job cancel"});
@@ -210,8 +295,8 @@ std::expected<JobStatus, Error> Job::wait(std::chrono::seconds timeout) {
     return std::unexpected(Error{ErrorCode::InvalidArgument,
                                  "job wait timeout must not be negative"});
   }
-  const int waitStatus =
-      driver_->jobWait()(rawJob_, static_cast<std::size_t>(timeout.count()));
+  const int waitStatus = driver_->jobWait()(
+      controlJob(), static_cast<std::size_t>(timeout.count()));
   if (waitStatus < 0) {
     return std::unexpected(
         Error{internal::errorCodeForQdmiStatus(waitStatus), "job wait"});
@@ -228,8 +313,8 @@ std::expected<std::uint64_t, Error> Job::queuePosition() const {
   const PropertyInvoke invoke = [this](std::size_t size, void *value,
                                        std::size_t *sizeRet) {
     return driver_->jobQueryProperty()(
-        rawJob_, driver_->descriptor().jobPropertyQueuePosition, size, value,
-        sizeRet);
+        controlJob(), driver_->descriptor().jobPropertyQueuePosition, size,
+        value, sizeRet);
   };
   return queryTrivialProperty<std::uint64_t>(invoke, "queue position");
 }

@@ -6,11 +6,14 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <format>
 #include <internal/Bootstrap.h>
+#include <internal/DeviceProperties.h>
+#include <limits>
 #include <mqss/submitter/Error.h>
 #include <mqss/submitter/Version.h>
 #include <optional>
@@ -32,10 +35,10 @@ constexpr int SessionPropertyDevices = 0;
 constexpr int DevicePropertyLibraryVersion = 3;
 
 // Opaque stand-ins for `QDMI_Session`/`QDMI_Device`. Deliberately not the
-// real QDMI typedefs: The frozen bootstrap subset is a claim about
-// signature *shape* holding across all 7 supported Spec Versions, not a
-// dependency on any one version's header (that dependency is exactly what
-// this logic must not have yet).
+// real QDMI typedefs: the frozen bootstrap subset relies on these signatures
+// having the same *shape* in all 7 supported Spec Versions, and it runs
+// before the Driver's version is known, so it cannot depend on any one
+// version's header.
 using RawSession = void *;
 using RawDevice = void *;
 
@@ -49,11 +52,9 @@ using DeviceQueryDevicePropertyFn = int (*)(RawDevice, int, std::size_t, void *,
                                             std::size_t *);
 using SessionFreeFn = void (*)(RawSession);
 
-// The six QDMI session parameters, stable across every supported
-// Spec Version (verified against all seven vendored headers) exactly like
-// the frozen bootstrap subset's other assumed-stable shapes. Verified
-// against every vendored header in
-// tests/qdmi/MirroredConstantsSignatureCheck.cpp.
+// The six QDMI session parameters, stable across every supported Spec
+// Version like the rest of the frozen bootstrap subset. Verified against
+// every vendored header in tests/qdmi/MirroredConstantsSignatureCheck.cpp.
 constexpr int SessionParameterToken = 0;
 constexpr int SessionParameterAuthFile = 1;
 constexpr int SessionParameterAuthUrl = 2;
@@ -67,8 +68,8 @@ std::string formatSpecVersion(const SpecVersion &version) {
 
 // Parses `text` strictly as a bare `major.minor.patch` semver core: exactly
 // three dot-separated, all-digit components, none with a leading zero
-// unless the component is exactly "0". Unparsable means refusal, not a
-// best-effort guess.
+// unless the component is exactly "0", and each fitting in 32 bits without
+// wrapping. Unparsable means refusal, not a best-effort guess.
 std::optional<SpecVersion> parseSpecVersion(std::string_view text) {
   auto parseComponent =
       [](std::string_view component) -> std::optional<std::uint32_t> {
@@ -81,7 +82,13 @@ std::optional<SpecVersion> parseSpecVersion(std::string_view text) {
       if (digit < '0' || digit > '9') {
         return std::nullopt;
       }
-      value = (value * 10) + static_cast<std::uint32_t>(digit - '0');
+      const auto digitValue = static_cast<std::uint32_t>(digit - '0');
+      // Refuse rather than wrap: "4294967297" must never become 1.
+      if (value >
+          (std::numeric_limits<std::uint32_t>::max() - digitValue) / 10) {
+        return std::nullopt;
+      }
+      value = (value * 10) + digitValue;
     }
     return value;
   };
@@ -192,74 +199,78 @@ establishSpecVersion(const SymbolResolver &resolve,
         code, std::format("QDMI_session_set_parameter({}) refused", name)});
   };
 
-  // TOKEN is always set, defaulting to empty, not credential support by
-  // itself: some real Drivers refuse QDMI_session_init outright
-  // unless a token -- possibly empty -- was set first. The other five
-  // parameters are only set when the caller actually supplied one.
+  // TOKEN is always set, empty by default, because some real Drivers refuse
+  // QDMI_session_init unless a token was set first. The other five
+  // parameters are only set when the caller supplied one.
   if (auto result = setSessionParameter(SessionParameterToken, "TOKEN",
                                         sessionParameters.token.value_or(""));
       !result) {
     return std::unexpected(result.error());
   }
-  if (sessionParameters.authFile) {
-    if (auto result = setSessionParameter(SessionParameterAuthFile, "AUTHFILE",
-                                          *sessionParameters.authFile);
-        !result) {
-      return std::unexpected(result.error());
+  struct OptionalParameter {
+    int id;
+    std::string_view name;
+    const std::optional<std::string> *value;
+  };
+  const std::array<OptionalParameter, 5> optionalParameters{{
+      {.id = SessionParameterAuthFile,
+       .name = "AUTHFILE",
+       .value = &sessionParameters.authFile},
+      {.id = SessionParameterAuthUrl,
+       .name = "AUTHURL",
+       .value = &sessionParameters.authUrl},
+      {.id = SessionParameterUsername,
+       .name = "USERNAME",
+       .value = &sessionParameters.username},
+      {.id = SessionParameterPassword,
+       .name = "PASSWORD",
+       .value = &sessionParameters.password},
+      {.id = SessionParameterProjectId,
+       .name = "PROJECTID",
+       .value = &sessionParameters.projectId},
+  }};
+  for (const auto &parameter : optionalParameters) {
+    const auto &value = *parameter.value;
+    if (!value) {
+      continue;
     }
-  }
-  if (sessionParameters.authUrl) {
-    if (auto result = setSessionParameter(SessionParameterAuthUrl, "AUTHURL",
-                                          *sessionParameters.authUrl);
-        !result) {
-      return std::unexpected(result.error());
-    }
-  }
-  if (sessionParameters.username) {
-    if (auto result = setSessionParameter(SessionParameterUsername, "USERNAME",
-                                          *sessionParameters.username);
-        !result) {
-      return std::unexpected(result.error());
-    }
-  }
-  if (sessionParameters.password) {
-    if (auto result = setSessionParameter(SessionParameterPassword, "PASSWORD",
-                                          *sessionParameters.password);
-        !result) {
-      return std::unexpected(result.error());
-    }
-  }
-  if (sessionParameters.projectId) {
-    if (auto result =
-            setSessionParameter(SessionParameterProjectId, "PROJECTID",
-                                *sessionParameters.projectId);
+    if (auto result = setSessionParameter(parameter.id, parameter.name, *value);
         !result) {
       return std::unexpected(result.error());
     }
   }
 
-  if (sessionInit(session) != QdmiSuccess) {
+  // A status of zero or more (QDMI_WARN_GENERAL included) is success. A
+  // negative one keeps its meaning, so a Driver's NOTSUPPORTED (e.g. a
+  // device of the wrong Spec Version) or PERMISSIONDENIED reaches the caller.
+  if (const int initStatus = sessionInit(session); initStatus < 0) {
     sessionFree(session);
-    return std::unexpected(Error{ErrorCode::Fatal, "QDMI_session_init failed"});
+    return std::unexpected(
+        Error{errorCodeForQdmiStatus(initStatus), "QDMI_session_init failed"});
   }
 
-  std::size_t deviceBytes = 0;
-  sessionQuerySessionProperty(session, SessionPropertyDevices, 0, nullptr,
-                              &deviceBytes);
-  std::vector<RawDevice> devices(deviceBytes / sizeof(RawDevice));
-  sessionQuerySessionProperty(session, SessionPropertyDevices, deviceBytes,
-                              static_cast<void *>(devices.data()), nullptr);
-  if (devices.empty()) {
+  const PropertyInvoke devicesInvoke = [&](std::size_t size, void *value,
+                                           std::size_t *sizeRet) {
+    return sessionQuerySessionProperty(session, SessionPropertyDevices, size,
+                                       value, sizeRet);
+  };
+  const auto devices = readCheckedList<RawDevice>(devicesInvoke);
+  if (!devices) {
+    sessionFree(session);
+    return std::unexpected(
+        errorForListRead(devices.error(), "session Devices"));
+  }
+  if (devices->empty()) {
     sessionFree(session);
     return std::unexpected(
         Error{ErrorCode::NotFound, "Driver reported no Devices"});
   }
 
   std::size_t versionBytes = 0;
-  deviceQueryDeviceProperty(devices.front(), DevicePropertyLibraryVersion, 0,
+  deviceQueryDeviceProperty(devices->front(), DevicePropertyLibraryVersion, 0,
                             nullptr, &versionBytes);
   std::string versionString(versionBytes > 0 ? versionBytes - 1 : 0, '\0');
-  deviceQueryDeviceProperty(devices.front(), DevicePropertyLibraryVersion,
+  deviceQueryDeviceProperty(devices->front(), DevicePropertyLibraryVersion,
                             versionBytes, versionString.data(), nullptr);
 
   const auto queriedVersion = parseSpecVersion(versionString);
@@ -296,12 +307,8 @@ establishSpecVersion(const SymbolResolver &resolve,
       .hasDriverLifecycleHooks = hasDriverLifecycleHooks,
       .session = session,
       .sessionFree = sessionFree,
-      .sessionQuerySessionProperty =
-          reinterpret_cast<void *>( // NOLINT(*-reinterpret-cast)
-              sessionQuerySessionProperty),
-      .deviceQueryDeviceProperty =
-          reinterpret_cast<void *>( // NOLINT(*-reinterpret-cast)
-              deviceQueryDeviceProperty)};
+      .sessionQuerySessionProperty = sessionQuerySessionPropertyRaw,
+      .deviceQueryDeviceProperty = deviceQueryDevicePropertyRaw};
 }
 
 } // namespace mqss::submitter::internal
