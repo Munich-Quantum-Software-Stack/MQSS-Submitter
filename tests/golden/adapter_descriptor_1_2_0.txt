@@ -1,0 +1,9 @@
+hasQueueLength=0
+devicePropertyQueueLength=-1
+hasQueuePosition=0
+jobPropertyQueuePosition=-1
+hasBatchJobs=0
+programFormatBatchJob=-1
+hasChildDevices=0
+devicePropertyChildDevices=-1
+hasReattachment=0
