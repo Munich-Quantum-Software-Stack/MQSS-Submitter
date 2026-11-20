@@ -82,5 +82,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
+          # Pinned below 3.15: newer CPython's re.Scanner rejects capturing
+          # groups, which cmake-format-precommit's cmakelang 0.6.13 relies on.
+          python-version: "3.14"
       - uses: pre-commit/action@v3.0.1
