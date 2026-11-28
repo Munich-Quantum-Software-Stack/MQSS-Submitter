@@ -193,7 +193,9 @@ TEST(JobLifecycle, EchoedPayloadMatchesWhatWasSetOnTheInstrumentedDriver) {
   const auto payload = job->payload();
 
   ASSERT_TRUE(payload.has_value());
-  EXPECT_EQ(*payload, sampleQasm2());
+  auto expectedPayload = sampleQasm2();
+  expectedPayload.push_back(std::byte{0});
+  EXPECT_EQ(*payload, expectedPayload);
 }
 
 TEST(JobLifecycle, EchoedProgramIsNotSupportedOnTheRealExampleDevice) {
@@ -408,7 +410,9 @@ TEST(JobLifecycle, CreateJobWithRequestProducesAJobEquivalentToTheStagedPath) {
 
   const auto payload = job->payload();
   ASSERT_TRUE(payload.has_value());
-  EXPECT_EQ(*payload, sampleQasm2());
+  auto expectedPayload = sampleQasm2();
+  expectedPayload.push_back(std::byte{0});
+  EXPECT_EQ(*payload, expectedPayload);
   const auto format = job->payloadFormat();
   ASSERT_TRUE(format.has_value());
   EXPECT_EQ(*format, mqss::protocol::v1::CIRCUIT_FORMAT_QASM2);

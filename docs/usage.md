@@ -237,6 +237,12 @@ if (auto ok = job->submit(); !ok) return;
 and shot count but does not submit, so the resulting Job can still be
 inspected or handed to `createBatchJob` before being submitted.
 
+For textual Payload formats (QASM2, QASM3, QIRBASESTRING,
+QIRADAPTIVESTRING and IQMJSON), the library appends a terminating NUL
+byte if the Payload is nonempty and not already NUL-terminated.
+Empty and non-textual Payloads are passed through unchanged.
+The caller's Payload is not modified.
+
 `Job::wait` calls QDMI's own native blocking `QDMI_job_wait` directly, in
 seconds; `std::chrono::seconds(0)` waits indefinitely, matching QDMI's own
 zero-means-infinite convention. It blocks the calling thread. The library

@@ -60,6 +60,8 @@ struct JobRequest {
   /// `Device::createBatchJob` instead.
   mqss::protocol::v1::CircuitFormat format;
   /// @brief The opaque Payload bytes.
+  /// Textual Payloads are NUL-terminated when set on the Job, as described
+  /// in `Job::setPayload`.
   std::vector<std::byte> payload;
   /// @brief The number of shots to execute
   /// (`QDMI_JOB_PARAMETER_SHOTSNUM`).
@@ -89,8 +91,10 @@ public:
   [[nodiscard]] std::expected<std::string, Error> id() const;
 
   /// @brief Sets the Job's Payload format and Payload bytes
-  /// (`QDMI_JOB_PARAMETER_PROGRAMFORMAT`/`PROGRAM`). The bytes are passed
-  /// through unparsed.
+  /// (`QDMI_JOB_PARAMETER_PROGRAMFORMAT`/`PROGRAM`).
+  /// Nonempty textual Payloads are NUL-terminated before being passed to
+  /// the Driver. A terminating NUL is appended only if missing.
+  /// Empty and non-textual Payloads are passed through unchanged.
   /// A Payload update makes the Job ready for `submit()` only once the
   /// Driver accepted both the format and the bytes. A refusal made without
   /// any Driver call leaves readiness as it was.

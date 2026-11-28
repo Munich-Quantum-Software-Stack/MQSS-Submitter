@@ -30,6 +30,7 @@
 
 namespace {
 
+using mqss::protocol::v1::CircuitFormat;
 using mqss::submitter::Capability;
 using mqss::submitter::Client;
 using mqss::submitter::Device;
@@ -45,7 +46,7 @@ using mqss::submitter::testing::fixtures::scenarioWithDevices;
 using mqss::submitter::testing::fixtures::ScopedInstrumentedScenario;
 using mqss::submitter::testing::fixtures::setChildren;
 
-constexpr auto kQasm2 = mqss::protocol::v1::CIRCUIT_FORMAT_QASM2;
+constexpr auto kQasm2 = CircuitFormat::CIRCUIT_FORMAT_QASM2;
 constexpr std::string_view kDefaultDeviceName = "Instrumented Fake Device";
 
 std::vector<std::byte> qasm2() {
@@ -74,6 +75,107 @@ InstrumentedScenario familyScenario() {
   auto scenario = scenarioWithDevices("1.3.3", {"Parent", "Child", "Other"});
   setChildren(scenario, 0, {1});
   return scenario;
+}
+
+// --- textual payload termination ---
+
+constexpr CircuitFormat kTextualFormats[] = {
+    CircuitFormat::CIRCUIT_FORMAT_QASM2,
+    CircuitFormat::CIRCUIT_FORMAT_QASM3,
+    CircuitFormat::CIRCUIT_FORMAT_QIRBASESTRING,
+    CircuitFormat::CIRCUIT_FORMAT_QIRADAPTIVESTRING,
+    CircuitFormat::CIRCUIT_FORMAT_IQMJSON,
+};
+
+TEST(JobPayload, TerminatesNonemptyTextualPayloads) {
+  const ScopedInstrumentedScenario installed{InstrumentedScenario{}};
+  ASSERT_TRUE(installed.loaded());
+  auto device = openDevice();
+  ASSERT_TRUE(device.has_value());
+
+  const std::vector<std::byte> input = {std::byte{'a'}, std::byte{'b'}};
+  const std::vector<std::byte> expected = {std::byte{'a'}, std::byte{'b'},
+                                           std::byte{0}};
+
+  for (const auto format : kTextualFormats) {
+    SCOPED_TRACE(static_cast<int>(format));
+    auto job = device->createJob();
+    ASSERT_TRUE(job.has_value());
+    ASSERT_TRUE(job->setPayload(format, input).has_value());
+
+    const auto payload = job->payload();
+    ASSERT_TRUE(payload.has_value());
+    EXPECT_EQ(*payload, expected);
+  }
+}
+
+TEST(JobPayload, PreservesAlreadyTerminatedTextualPayloads) {
+  const ScopedInstrumentedScenario installed{InstrumentedScenario{}};
+  ASSERT_TRUE(installed.loaded());
+  auto device = openDevice();
+  ASSERT_TRUE(device.has_value());
+
+  const std::vector<std::byte> input = {std::byte{'a'}, std::byte{'b'},
+                                        std::byte{0}};
+
+  for (const auto format : kTextualFormats) {
+    SCOPED_TRACE(static_cast<int>(format));
+    auto job = device->createJob();
+    ASSERT_TRUE(job.has_value());
+    ASSERT_TRUE(job->setPayload(format, input).has_value());
+
+    const auto payload = job->payload();
+    ASSERT_TRUE(payload.has_value());
+    EXPECT_EQ(*payload, input);
+  }
+}
+
+TEST(JobPayload, PreservesEmptyTextualPayloads) {
+  InstrumentedScenario scenario;
+  scenario.acceptsEmptyProgram = true;
+  const ScopedInstrumentedScenario installed{scenario};
+  ASSERT_TRUE(installed.loaded());
+  auto device = openDevice();
+  ASSERT_TRUE(device.has_value());
+
+  for (const auto format : kTextualFormats) {
+    SCOPED_TRACE(static_cast<int>(format));
+    auto job = device->createJob();
+    ASSERT_TRUE(job.has_value());
+    ASSERT_TRUE(job->setPayload(format, {}).has_value());
+
+    const auto payload = job->payload();
+    ASSERT_TRUE(payload.has_value());
+    EXPECT_TRUE(payload->empty());
+  }
+}
+
+TEST(JobPayload, PreservesNonTextualPayloads) {
+  const ScopedInstrumentedScenario installed{InstrumentedScenario{}};
+  ASSERT_TRUE(installed.loaded());
+  auto device = openDevice();
+  ASSERT_TRUE(device.has_value());
+
+  constexpr CircuitFormat formats[] = {
+      CircuitFormat::CIRCUIT_FORMAT_QIRBASEMODULE,
+      CircuitFormat::CIRCUIT_FORMAT_QIRADAPTIVEMODULE,
+      CircuitFormat::CIRCUIT_FORMAT_CALIBRATION,
+      CircuitFormat::CIRCUIT_FORMAT_QPY,
+  };
+
+  const std::vector<std::byte> input = {std::byte{'a'}, std::byte{0},
+                                        std::byte{'b'}};
+
+  for (const auto format : formats) {
+    SCOPED_TRACE(static_cast<int>(format));
+    auto job = device->createJob();
+    ASSERT_TRUE(job.has_value());
+    ASSERT_TRUE(job->setPayload(format, input).has_value());
+
+    const auto payload = job->payload();
+    ASSERT_TRUE(payload.has_value());
+    EXPECT_EQ(*payload, input);
+  }
 }
 
 // --- the submit guard ---
@@ -143,7 +245,7 @@ TEST(JobSubmitGuard, ALocallyRefusedPayloadKeepsAReadyJobReady) {
   ASSERT_TRUE(job.has_value());
   ASSERT_TRUE(job->setPayload(kQasm2, qasm2()).has_value());
   const auto refused =
-      job->setPayload(mqss::protocol::v1::CIRCUIT_FORMAT_BATCHJOB, qasm2());
+      job->setPayload(CircuitFormat::CIRCUIT_FORMAT_BATCHJOB, qasm2());
   ASSERT_FALSE(refused.has_value());
   EXPECT_EQ(refused.error().code(), ErrorCode::InvalidArgument);
 
@@ -432,7 +534,7 @@ TEST(JobPlacement, SubmitJobRefusesTheBatchFormatWithoutQdmi) {
   ASSERT_TRUE(parent.has_value()) << parent.error().message();
 
   const auto job = parent->submitJob(
-      JobRequest{.format = mqss::protocol::v1::CIRCUIT_FORMAT_BATCHJOB,
+      JobRequest{.format = CircuitFormat::CIRCUIT_FORMAT_BATCHJOB,
                  .payload = qasm2(),
                  .numShots = 1});
 
