@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-cmake_minimum_required(VERSION 3.40)
+cmake_minimum_required(VERSION 3.31)
 
 project(
   mqss-submitter

@@ -12,7 +12,7 @@
 # find_package(... OPTIONAL_COMPONENTS driver) and check
 # mqss-submitter_driver_FOUND against MQSS_CONSUMER_EXPECT_DRIVER.
 
-cmake_minimum_required(VERSION 3.40)
+cmake_minimum_required(VERSION 3.31)
 project(mqss-submitter-consumer LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)

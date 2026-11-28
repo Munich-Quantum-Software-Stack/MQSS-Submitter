@@ -98,7 +98,7 @@ for what that setting requires on the system).
 
 ## Installing `mqss-submitter`
 
-Prerequisites: CMake >= 3.40, a C++23 compiler (see [Dependencies](#dependencies)).
+Prerequisites: CMake >= 3.31, a C++23 compiler (see [Dependencies](#dependencies)).
 
 ```sh
 cmake -S . -B build -G Ninja \
@@ -165,7 +165,7 @@ above.
 | MQSS Integration & Deployment Framework (`mqss::mqss`) | Yes, via `FetchContent`, unless a parent project already provides `mqss::mqss` under its own `FetchContent` name (deferred to instead).                                                                                                                                 | Yes, into the same prefix (see above). |
 | Protobuf                                               | No. Must already be on the system (development package); required by the Framework's own `find_package(Protobuf REQUIRED)`.                                                                                                                                             | N/A (system dependency).               |
 | Boost + a RabbitMQ client library                      | No. Only needed if the Framework's `MQSS_ENABLE_RABBITMQ_TRANSPORT` is left `ON`, which `mqss-submitter`'s own fetch never does (see [Build-time options](#build-time-options)). Only relevant if your own project fetches the Framework itself with that transport on. | N/A (system dependency).               |
-| A C++23 compiler, CMake >= 3.40                        | No. Must already be on the system.                                                                                                                                                                                                                                      | N/A (system dependency).               |
+| A C++23 compiler, CMake >= 3.31                        | No. Must already be on the system.                                                                                                                                                                                                                                      | N/A (system dependency).               |
 
 ## The five-minute walkthrough
 

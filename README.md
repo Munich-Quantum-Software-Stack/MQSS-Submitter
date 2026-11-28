@@ -61,7 +61,7 @@ cmake --build build-library
 
 See [build-time options](docs/usage.md#build-time-options) and
 [installation](docs/usage.md#installing-mqss-submitter) for consumption and
-packaging details. Host builds need a C++23 compiler, CMake >= 3.40, and
+packaging details. Host builds need a C++23 compiler, CMake >= 3.31, and
 Protobuf development packages; the container supplies these.
 
 ## Testing

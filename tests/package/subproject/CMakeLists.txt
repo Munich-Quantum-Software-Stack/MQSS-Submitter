@@ -7,7 +7,7 @@
 # MQSS_SUBMITTER_BUILD_DRIVER off and defines no Driver target. Configure only;
 # CI's driver-off job runs it.
 
-cmake_minimum_required(VERSION 3.40)
+cmake_minimum_required(VERSION 3.31)
 project(mqss-submitter-subproject LANGUAGES CXX)
 
 set(MQSS_SUBMITTER_SOURCE_DIR
