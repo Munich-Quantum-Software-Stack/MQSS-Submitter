@@ -35,4 +35,9 @@ circuitFormatForRawPayloadFormat(int raw);
 [[nodiscard]] std::optional<int>
 rawPayloadFormatForCircuitFormat(mqss::protocol::v1::CircuitFormat format);
 
+/// @brief Checks whether a raw QDMI program format represents text.
+/// @param raw The raw `QDMI_PROGRAM_FORMAT_T` value.
+/// @return True for textual formats, false otherwise.
+[[nodiscard]] bool isTextualRawPayloadFormat(int raw);
+
 } // namespace mqss::submitter::internal

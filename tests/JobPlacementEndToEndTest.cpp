@@ -585,7 +585,9 @@ TEST_F(JobPlacementEndToEnd, PayloadAccessorsReachTheMemberJob) {
   EXPECT_EQ(*format, mqss::protocol::v1::CIRCUIT_FORMAT_QASM2);
   const auto payload = job->payload();
   ASSERT_TRUE(payload.has_value()) << payload.error().message();
-  EXPECT_EQ(*payload, qasm2());
+  auto expectedPayload = qasm2();
+  expectedPayload.push_back(std::byte{0});
+  EXPECT_EQ(*payload, expectedPayload);
   const auto shots = job->shots();
   ASSERT_TRUE(shots.has_value()) << shots.error().message();
   EXPECT_EQ(shots->size(), 7U);

@@ -20,6 +20,7 @@ using mqss::protocol::v1::CircuitFormat;
 struct RawFormatMapping {
   int raw = 0;
   CircuitFormat format = CircuitFormat::CIRCUIT_FORMAT_UNSPECIFIED;
+  bool textual = false;
 };
 
 // QASM2..IQMJSON (0-8) are stable across every supported Spec Version --
@@ -32,15 +33,21 @@ struct RawFormatMapping {
 // refuses it, and Device::createBatchJob sets the raw value from the
 // descriptor's programFormatBatchJob instead.
 constexpr auto RawFormatMappings = std::to_array<RawFormatMapping>({
-    {.raw = 0, .format = CircuitFormat::CIRCUIT_FORMAT_QASM2},
-    {.raw = 1, .format = CircuitFormat::CIRCUIT_FORMAT_QASM3},
-    {.raw = 2, .format = CircuitFormat::CIRCUIT_FORMAT_QIRBASESTRING},
+    {.raw = 0, .format = CircuitFormat::CIRCUIT_FORMAT_QASM2, .textual = true},
+    {.raw = 1, .format = CircuitFormat::CIRCUIT_FORMAT_QASM3, .textual = true},
+    {.raw = 2,
+     .format = CircuitFormat::CIRCUIT_FORMAT_QIRBASESTRING,
+     .textual = true},
     {.raw = 3, .format = CircuitFormat::CIRCUIT_FORMAT_QIRBASEMODULE},
-    {.raw = 4, .format = CircuitFormat::CIRCUIT_FORMAT_QIRADAPTIVESTRING},
+    {.raw = 4,
+     .format = CircuitFormat::CIRCUIT_FORMAT_QIRADAPTIVESTRING,
+     .textual = true},
     {.raw = 5, .format = CircuitFormat::CIRCUIT_FORMAT_QIRADAPTIVEMODULE},
     {.raw = 6, .format = CircuitFormat::CIRCUIT_FORMAT_CALIBRATION},
     {.raw = 7, .format = CircuitFormat::CIRCUIT_FORMAT_QPY},
-    {.raw = 8, .format = CircuitFormat::CIRCUIT_FORMAT_IQMJSON},
+    {.raw = 8,
+     .format = CircuitFormat::CIRCUIT_FORMAT_IQMJSON,
+     .textual = true},
     {.raw = 9, .format = CircuitFormat::CIRCUIT_FORMAT_BATCHJOB},
 });
 
@@ -61,6 +68,12 @@ std::optional<int> rawPayloadFormatForCircuitFormat(CircuitFormat format) {
     return std::nullopt;
   }
   return found->raw;
+}
+
+bool isTextualRawPayloadFormat(int raw) {
+  const auto *found =
+      std::ranges::find(RawFormatMappings, raw, &RawFormatMapping::raw);
+  return found != RawFormatMappings.end() && found->textual;
 }
 
 } // namespace mqss::submitter::internal

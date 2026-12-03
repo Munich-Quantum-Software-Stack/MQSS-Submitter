@@ -169,6 +169,14 @@ Job::setPayload(mqss::protocol::v1::CircuitFormat format,
         Error{ErrorCode::InvalidArgument,
               "payload format has no QDMI counterpart to set"});
   }
+  // QDMI textual programs are passed as NUL-terminated strings.
+  // Preserve empty payloads so the Driver can decide whether to accept them.
+  if (internal::isTextualRawPayloadFormat(*rawFormat) && !payload.empty() &&
+      payload.back() != std::byte{0}) {
+    auto terminatedPayload = payload;
+    terminatedPayload.push_back(std::byte{0});
+    return setRawPayload(*rawFormat, terminatedPayload);
+  }
   return setRawPayload(*rawFormat, payload);
 }
 
