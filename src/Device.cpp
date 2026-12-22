@@ -344,6 +344,14 @@ Device::supportedPayloadFormats() const {
   std::vector<mqss::protocol::v1::CircuitFormat> formats;
   formats.reserve(rawFormats->size());
   for (const int raw : *rawFormats) {
+    // CUSTOM1 is vendor-defined; interpret it only with the exact marker.
+    if (raw == customPropertyId(1)) {
+      auto marker = customProperty<std::string>(1);
+      if (marker && *marker == "mqss.qir-pulse.draft.v1") {
+        formats.push_back(mqss::protocol::v1::CIRCUIT_FORMAT_QIRPULSE_DRAFT_V1);
+        continue;
+      }
+    }
     formats.push_back(circuitFormatForRawPayloadFormat(raw));
   }
   return formats;
@@ -406,7 +414,14 @@ std::expected<Job, Error> Device::createJob() const {
     return std::unexpected(
         Error{internal::errorCodeForQdmiStatus(status), "create job"});
   }
-  return Job{static_cast<internal::RawJob *>(rawJob), driver_};
+  Job job{static_cast<internal::RawJob *>(rawJob), driver_};
+  // Capability is captured from the trusted selected device, not job input.
+  auto formats = supportedPayloadFormats();
+  job.pulseDraft_ =
+      formats &&
+      std::ranges::contains(
+          *formats, mqss::protocol::v1::CIRCUIT_FORMAT_QIRPULSE_DRAFT_V1);
+  return job;
 }
 
 std::expected<Job, Error> Device::createJob(const JobRequest &request) const {

@@ -12,7 +12,11 @@ endif()
 
 include(FetchContent)
 
-set(MQSS_INTEGRATION_FRAMEWORK_COMMIT develop)
+# GTC27 draft dependency: exact published IDF commit containing the pulse wire
+# enum. Replace with a released tag after the coordinated review.
+set(MQSS_INTEGRATION_FRAMEWORK_COMMIT
+    "b1d1a3acc7207f0c3840c9ceabe04ad20079d561"
+    CACHE STRING "MQSS Integration & Deployment Framework revision")
 
 set(MQSS_ENABLE_RABBITMQ_TRANSPORT
     OFF

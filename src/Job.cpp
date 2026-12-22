@@ -103,6 +103,7 @@ Job::Job(Job &&other) noexcept
     : rawJob_(std::exchange(other.rawJob_, nullptr)),
       batchRawJob_(std::exchange(other.batchRawJob_, nullptr)),
       driver_(std::move(other.driver_)), retrieved_(other.retrieved_),
+      pulseDraft_(other.pulseDraft_),
       ready_(std::exchange(other.ready_, false)),
       workflow_(std::exchange(other.workflow_, std::nullopt)) {}
 
@@ -113,6 +114,7 @@ Job &Job::operator=(Job &&other) noexcept {
     batchRawJob_ = std::exchange(other.batchRawJob_, nullptr);
     driver_ = std::move(other.driver_);
     retrieved_ = other.retrieved_;
+    pulseDraft_ = other.pulseDraft_;
     ready_ = std::exchange(other.ready_, false);
     workflow_ = std::exchange(other.workflow_, std::nullopt);
   }
@@ -127,6 +129,7 @@ Job Job::childBatch(Job &member, Job &batch) noexcept {
   const bool memberReady = std::exchange(member.ready_, false);
   const bool batchReady = std::exchange(batch.ready_, false);
   pair.ready_ = memberReady && batchReady;
+  pair.pulseDraft_ = member.pulseDraft_;
   pair.workflow_ = Workflow::ChildBatch;
   return pair;
 }
@@ -162,6 +165,18 @@ Job::setPayload(mqss::protocol::v1::CircuitFormat format,
         Error{ErrorCode::InvalidArgument,
               "payload format BATCHJOB is set by Device::createBatchJob, not "
               "by setPayload"});
+  }
+  // The format is textual, but CUSTOM1 must never be given a global meaning.
+  if (format == mqss::protocol::v1::CIRCUIT_FORMAT_QIRPULSE_DRAFT_V1) {
+    if (!pulseDraft_ || payload.empty()) {
+      return std::unexpected(Error{ErrorCode::NotSupported,
+                                   "device does not accept draft QIR Pulse"});
+    }
+    auto terminated = payload;
+    if (terminated.back() != std::byte{0}) {
+      terminated.push_back(std::byte{0});
+    }
+    return setRawPayload(999999995, terminated);
   }
   const auto rawFormat = internal::rawPayloadFormatForCircuitFormat(format);
   if (!rawFormat) {
@@ -337,6 +352,9 @@ Job::payloadFormat() const {
   const auto raw = queryTrivialProperty<int>(invoke, "payload format");
   if (!raw) {
     return std::unexpected(raw.error());
+  }
+  if (pulseDraft_ && *raw == 999999995) {
+    return mqss::protocol::v1::CIRCUIT_FORMAT_QIRPULSE_DRAFT_V1;
   }
   return internal::circuitFormatForRawPayloadFormat(*raw);
 }
