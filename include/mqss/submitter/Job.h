@@ -275,6 +275,8 @@ private:
   internal::RawJob *batchRawJob_ = nullptr;
   std::shared_ptr<internal::DriverImpl> driver_;
   bool retrieved_;
+  // True only for a job allocated by a device advertising the draft marker.
+  bool pulseDraft_ = false;
   // NOLINTNEXTLINE(readability-identifier-naming) -- readiness follows the
   // existing private member style.
   bool ready_ = false;
